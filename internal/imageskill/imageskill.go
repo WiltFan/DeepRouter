@@ -1,6 +1,6 @@
 // Package imageskill installs the DeepRouter image Skill into the Skill
 // directories of Codex, Claude Code, Claude Desktop (local Code sessions),
-// Grok Build, Gemini CLI, OpenCode, and Pi.
+// Grok Build, Gemini CLI, OpenCode, Pi, and WorkBuddy.
 //
 // The Skill files are embedded in the binary, so an install is offline. It
 // never downloads a newer copy, never runs the Skill's script, never calls an
@@ -75,8 +75,11 @@ func FileList() []string {
 //
 // OpenCode and Pi discover local Skills through their official roots and
 // documented compatibility paths. ChatGPT Chat/Work local loading is unverified.
+// WorkBuddy desktop reads ~/.workbuddy/skills (user level); the project level
+// <project>/.workbuddy/skills follows the same shape as Grok, a trade-off
+// rather than a documented project path.
 func Targets() []apps.ID {
-	return []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi}
+	return []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi, apps.WorkBuddy}
 }
 
 // DefaultTargets is what an empty --apps and Enter in the picker install.
@@ -114,6 +117,8 @@ type Locations struct {
 //	Codex, Gemini CLI, project: <project>/.agents/skills
 //	Grok Build, user:         ~/.grok/skills
 //	Grok Build, project:      <project>/.grok/skills
+//	WorkBuddy, user:          ~/.workbuddy/skills
+//	WorkBuddy, project:       <project>/.workbuddy/skills
 //
 // Codex still reads the older ~/.codex/skills, but ~/.agents/skills is the
 // documented place, and CODEX_HOME does not move it. Gemini CLI reads
@@ -140,6 +145,8 @@ func SkillsRoot(id apps.ID, loc Locations) (root, base string, err error) {
 		root = filepath.Join(base, ".agents", "skills")
 	case apps.Grok:
 		root = filepath.Join(base, ".grok", "skills")
+	case apps.WorkBuddy:
+		root = filepath.Join(base, ".workbuddy", "skills")
 	case apps.OpenCode, apps.Pi:
 		if loc.Project != "" {
 			if id == apps.OpenCode {

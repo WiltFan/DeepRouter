@@ -3049,6 +3049,9 @@ Destinations (--apps id: user folder; folder with --project):
                    DIR/.opencode/skills/image-generate for a project.
   pi               Pi Coding CLI. Uses ~/.pi/agent/skills/image-generate
                    (PI_CODING_AGENT_DIR), or DIR/.pi/skills/image-generate.
+  workbuddy        WorkBuddy desktop app. Local Skill loading is unverified.
+                   ~/.workbuddy/skills/image-generate
+                   <project>/.workbuddy/skills/image-generate
 Programs that read the same folder share it, and it is written once.
 On Windows ~ is %USERPROFILE%. OpenCode also reads .agents/skills and .claude/skills.
 Pi also reads .agents/skills. Compatible selected folders can be shared.
@@ -3056,8 +3059,8 @@ Client Skill folders are outside restore and uninstall. Uninstall --purge
 removes ~/.deeprouter, including image-skill.json.
 
 Flags for install:
-  --apps LIST      codex, claude-code, claude-desktop, grok, gemini, opencode, pi, separated
-                   by commas or spaces (default: claude-code,codex)
+  --apps LIST      codex, claude-code, claude-desktop, grok, gemini, opencode, pi, workbuddy,
+                   separated by commas or spaces (default: claude-code,codex)
   --project DIR    Install into an existing project directory instead of the
                    user-level folders
   --force          Replace an existing image-generate folder whose files

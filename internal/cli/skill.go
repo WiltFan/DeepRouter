@@ -36,7 +36,7 @@ func cmdSkill(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 
 func cmdSkillInstall(args []string, stdout, stderr io.Writer) (int, error) {
 	fs := newFlagSet("skill install", stderr, skillHelp, skillHelpZH)
-	appsFlag := fs.String("apps", "", "codex, claude-code, claude-desktop, grok, gemini, opencode, pi (default: claude-code,codex)")
+	appsFlag := fs.String("apps", "", "codex, claude-code, claude-desktop, grok, gemini, opencode, pi, workbuddy (default: claude-code,codex)")
 	project := fs.String("project", "", "install into this project directory instead of the user folder")
 	force := fs.Bool("force", false, "replace an existing image-generate folder that differs")
 	if err := fs.Parse(args); err != nil {
@@ -164,7 +164,7 @@ func parseSkillTargets(answer string) ([]apps.ID, error) {
 	}
 	for _, id := range ids {
 		if !imageskill.Supported(id) {
-			return nil, fmt.Errorf("the image Skill installs only for codex, claude-code, claude-desktop, grok, gemini, opencode, and pi, not %q", id)
+			return nil, fmt.Errorf("the image Skill installs only for codex, claude-code, claude-desktop, grok, gemini, opencode, pi, and workbuddy, not %q", id)
 		}
 	}
 	return ids, nil
@@ -227,6 +227,8 @@ func skillTitle(id apps.ID) string {
 		return "Pi Coding CLI"
 	case apps.Gemini:
 		return "Gemini CLI"
+	case apps.WorkBuddy:
+		return "WorkBuddy"
 	}
 	return string(id)
 }
@@ -251,6 +253,9 @@ func skillTargetNote(id apps.ID) string {
 	case apps.Gemini:
 		return ui("the gemini CLI (not the Gemini app); shares .agents/skills with Codex",
 			"gemini 命令行（不含 Gemini 应用）；和 Codex 共用 .agents/skills")
+	case apps.WorkBuddy:
+		return ui("the WorkBuddy desktop app; installing is all it takes. Local loading is unverified. Skills folder: ~/.workbuddy/skills",
+			"WorkBuddy 桌面版；放进去即生效。本地加载未验。Skill 目录：~/.workbuddy/skills")
 	}
 	return ""
 }
@@ -433,6 +438,9 @@ func skillReloadHints(ids []apps.ID) []string {
 	if apps.Contains(ids, apps.Pi) {
 		lines = append(lines, ui("Pi: run /reload in an active session, then /skill:image-generate. Trust project Skills before use.", "Pi：在会话中运行 /reload，然后输入 /skill:image-generate。使用项目前请先确认信任。"))
 	}
+	if apps.Contains(ids, apps.WorkBuddy) {
+		lines = append(lines, ui("WorkBuddy: restart the app or start a new chat, then look for the Skill in its skill list; it should appear.", "WorkBuddy：重启应用或新开一个对话，然后在技能列表里查看，应该会出现。"))
+	}
 	return lines
 }
 
@@ -445,8 +453,8 @@ func cmdSkillMenu(stdout, stderr io.Writer, stdin io.Reader) (int, error) {
 			"非交互安装请用：deeprouter skill install [--apps claude-code,codex] [--project 目录] [--force]",
 		))
 		fmt.Fprintln(stderr, ui(
-			"--apps can also name claude-desktop, grok, gemini, opencode, or pi. Without --apps it installs for claude-code and codex.",
-			"--apps 还可以写 claude-desktop、grok 或 gemini。不写 --apps 时装到 claude-code 和 codex。",
+			"--apps can also name claude-desktop, grok, gemini, opencode, pi, or workbuddy. Without --apps it installs for claude-code and codex.",
+			"--apps 还可以写 claude-desktop、grok、gemini、opencode、pi 或 workbuddy。不写 --apps 时装到 claude-code 和 codex。",
 		))
 		return 2, nil
 	}

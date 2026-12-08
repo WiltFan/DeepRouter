@@ -624,7 +624,7 @@ func (s *skillSuite) noWrites(sc *skillScenario, home, cwd string, over map[stri
 func (s *skillSuite) illegalApps(t *testing.T) {
 	sc := s.scenario(t, "S07", "illegal --apps")
 	home := t.TempDir()
-	for _, app := range []string{"chatgpt", "codex,chatgpt", "cursor", "claud-code", "gemini-app", "8"} {
+	for _, app := range []string{"chatgpt", "codex,chatgpt", "cursor", "claud-code", "gemini-app", "9"} {
 		r := s.noWrites(sc, home, home, nil, "", 2, "skill", "install", "--apps", app)
 		sc.check(fmt.Sprintf("--apps %s explains the error", app), strings.HasPrefix(r.Stderr, "deeprouter: ") && (strings.Contains(r.Stderr, "local Skill loading is unverified") || strings.Contains(r.Stderr, "unknown program") || strings.Contains(r.Stderr, "out of range")), firstLine(r.Stderr))
 	}

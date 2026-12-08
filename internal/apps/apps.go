@@ -18,6 +18,7 @@ const (
 	Gemini        ID = "gemini"
 	OpenCode      ID = "opencode"
 	Pi            ID = "pi"
+	WorkBuddy     ID = "workbuddy"
 )
 
 // Info is one row in the program picker.
@@ -40,6 +41,7 @@ func Catalog() []Info {
 		{ID: OpenCode, Title: "OpenCode", ModelKind: "chat", Writable: true, Note: "Local shared config: " + userPathNote(`.config/opencode/opencode.json(c)`)},
 		{ID: Pi, Title: "Pi Coding CLI", ModelKind: "chat", Writable: true, Note: userPathNote(`.pi/agent/`)},
 		{ID: Grok, Title: "Grok Build", ModelKind: "grok", Writable: true, Note: grokNote()},
+		{ID: WorkBuddy, Title: "WorkBuddy", ModelKind: "chat", Writable: false, Note: workbuddyNote()},
 	}
 }
 
@@ -48,6 +50,13 @@ func userPathNote(path string) string {
 		return `%USERPROFILE%\` + strings.ReplaceAll(path, "/", `\`)
 	}
 	return "~/" + path
+}
+
+func workbuddyNote() string {
+	if runtime.GOOS == "windows" {
+		return `Skill-only: installs the image Skill to %USERPROFILE%\.workbuddy\skills; does not configure models`
+	}
+	return "Skill-only: installs the image Skill to ~/.workbuddy/skills; does not configure models"
 }
 
 func claudeCodeNote() string {
@@ -133,6 +142,8 @@ func installHelp(id ID, goos string) (command string, how []string, docs string)
 			native = `powershell -c "irm https://pi.dev/install.ps1 | iex"`
 		}
 		return "pi", []string{native, "npm install -g --ignore-scripts @earendil-works/pi-coding-agent"}, "https://pi.dev/"
+	case WorkBuddy:
+		return "", []string{"Download and install the WorkBuddy desktop app"}, ""
 	default:
 		return "", nil, ""
 	}

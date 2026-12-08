@@ -95,6 +95,8 @@ func TestSkillsRoot(t *testing.T) {
 		{apps.Gemini, Locations{Home: home, Project: project}, filepath.Join(project, ".agents", "skills"), project, false},
 		{apps.Grok, Locations{Home: home}, filepath.Join(home, ".grok", "skills"), home, false},
 		{apps.Grok, Locations{Home: home, Project: project}, filepath.Join(project, ".grok", "skills"), project, false},
+		{apps.WorkBuddy, Locations{Home: home}, filepath.Join(home, ".workbuddy", "skills"), home, false},
+		{apps.WorkBuddy, Locations{Home: home, Project: project}, filepath.Join(project, ".workbuddy", "skills"), project, false},
 		{apps.ID("chatgpt"), Locations{Home: home}, "", "", true},
 		{apps.ID("cursor"), Locations{Home: home}, "", "", true},
 		{apps.Codex, Locations{}, "", "", true},
@@ -126,7 +128,7 @@ func TestSkillsRoot(t *testing.T) {
 	if got := DefaultTargets(); len(got) != 2 || got[0] != apps.Codex || got[1] != apps.ClaudeCode {
 		t.Fatalf("DefaultTargets %v, want codex and claude-code only", got)
 	}
-	if got := Targets(); len(got) != 7 || got[0] != apps.Codex || got[1] != apps.ClaudeCode {
+	if got := Targets(); len(got) != 8 || got[7] != apps.WorkBuddy || got[0] != apps.Codex || got[1] != apps.ClaudeCode {
 		t.Fatalf("Targets %v", got)
 	}
 }
@@ -150,6 +152,24 @@ func sameIDs(a, b []apps.ID) bool {
 		}
 	}
 	return true
+}
+
+func TestWorkBuddyInstall(t *testing.T) {
+	loc := Locations{Home: t.TempDir()}
+	p, err := Check(apps.WorkBuddy, loc)
+	if err != nil || p.State != Missing {
+		t.Fatalf("%+v %v", p, err)
+	}
+	mustInstall(t, apps.WorkBuddy, loc)
+	p, err = Check(apps.WorkBuddy, loc)
+	diff, derr := Compare(p.Dir)
+	if err != nil || p.State != Same || derr != nil || len(diff) != 0 {
+		t.Fatalf("%+v %v %v %v", p, err, diff, derr)
+	}
+	plans, err := CheckAll([]apps.ID{apps.WorkBuddy}, loc)
+	if err != nil || len(plans) != 1 || !apps.Contains(plans[0].Apps, apps.WorkBuddy) {
+		t.Fatalf("%+v %v", plans, err)
+	}
 }
 
 func TestCheckAllSharedFolders(t *testing.T) {
@@ -204,14 +224,16 @@ func TestCheckAllSharedFolders(t *testing.T) {
 		{"CLAUDE_CONFIG_DIR is ~/.claude", []apps.ID{apps.ClaudeCode, apps.ClaudeDesktop}, Locations{Home: home, ClaudeConfigDir: filepath.Join(home, ".claude") + string(filepath.Separator)}, map[string][]apps.ID{
 			skill(home, ".claude", "skills"): {apps.ClaudeCode, apps.ClaudeDesktop},
 		}},
-		{"all seven, user", Targets(), user, map[string][]apps.ID{
-			skill(home, ".agents", "skills"): {apps.Codex, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi},
-			skill(home, ".claude", "skills"): {apps.ClaudeCode, apps.ClaudeDesktop},
+		{"all eight, user", Targets(), user, map[string][]apps.ID{
+			skill(home, ".agents", "skills"):    {apps.Codex, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi},
+			skill(home, ".claude", "skills"):    {apps.ClaudeCode, apps.ClaudeDesktop},
+			skill(home, ".workbuddy", "skills"): {apps.WorkBuddy},
 		}},
-		{"all seven, project", Targets(), proj, map[string][]apps.ID{
-			skill(project, ".agents", "skills"): {apps.Codex, apps.Gemini, apps.OpenCode, apps.Pi},
-			skill(project, ".claude", "skills"): {apps.ClaudeCode, apps.ClaudeDesktop},
-			skill(project, ".grok", "skills"):   {apps.Grok},
+		{"all eight, project", Targets(), proj, map[string][]apps.ID{
+			skill(project, ".agents", "skills"):    {apps.Codex, apps.Gemini, apps.OpenCode, apps.Pi},
+			skill(project, ".claude", "skills"):    {apps.ClaudeCode, apps.ClaudeDesktop},
+			skill(project, ".grok", "skills"):      {apps.Grok},
+			skill(project, ".workbuddy", "skills"): {apps.WorkBuddy},
 		}},
 	}
 	for _, c := range cases {

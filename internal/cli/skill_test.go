@@ -172,7 +172,7 @@ func TestSkillInstallAppsFlag(t *testing.T) {
 }
 
 func TestSkillInstallRejectsOtherApps(t *testing.T) {
-	for _, bad := range []string{"chatgpt", "ChatGPT", "codex,chatgpt", "cursor", "claud-code", "gemini-app", "8", "0"} {
+	for _, bad := range []string{"chatgpt", "ChatGPT", "codex,chatgpt", "cursor", "claud-code", "gemini-app", "9", "0"} {
 		home := t.TempDir()
 		_, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", bad)
 		if code != 2 || !strings.Contains(errOut, "deeprouter:") {
@@ -184,6 +184,17 @@ func TestSkillInstallRejectsOtherApps(t *testing.T) {
 	_, errOut, _ := runSkill(t, t.TempDir(), nil, "skill", "install", "--apps", "chatgpt")
 	if !strings.Contains(errOut, "local Skill loading is unverified") || !strings.Contains(errOut, "use codex") {
 		t.Fatal(errOut)
+	}
+}
+
+func TestSkillWorkBuddy(t *testing.T) {
+	got, err := parseSkillTargets("workbuddy")
+	if err != nil || len(got) != 1 || got[0] != apps.WorkBuddy {
+		t.Fatalf("%v %v", got, err)
+	}
+	rows := skillTargetRows()
+	if len(rows) != len(imageskill.Targets()) || rows[len(rows)-1].ID != apps.WorkBuddy {
+		t.Fatalf("%+v", rows)
 	}
 }
 
@@ -484,8 +495,8 @@ func TestSkillMenuZH(t *testing.T) {
 func TestSkillMenuPicksOneTarget(t *testing.T) {
 	home := t.TempDir()
 	// 1) Codex, 2) Claude Code, ... 5) Gemini CLI. A bad answer asks again.
-	_, errOut, code := runSkillMenu(t, home, "1\nchatgpt\n8\n2\n")
-	if code != 0 || !strings.Contains(errOut, "ChatGPT Chat/Work local Skill loading is unverified") || !strings.Contains(errOut, "program 8 is out of range") {
+	_, errOut, code := runSkillMenu(t, home, "1\nchatgpt\n9\n2\n")
+	if code != 0 || !strings.Contains(errOut, "ChatGPT Chat/Work local Skill loading is unverified") || !strings.Contains(errOut, "program 9 is out of range") {
 		t.Fatalf("%d\n%s", code, errOut)
 	}
 	assertSkillTree(t, claudeSkillDir(home))
@@ -887,7 +898,7 @@ func TestSkillPlanAppsKeepsSharedPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plans) != 2 {
+	if len(plans) != 3 {
 		t.Fatalf("%+v", plans)
 	}
 	got := skillPlanApps(plans)

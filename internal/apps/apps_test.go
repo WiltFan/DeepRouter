@@ -44,6 +44,24 @@ func TestParseSelection(t *testing.T) {
 	}
 }
 
+func TestWorkBuddy(t *testing.T) {
+	info, ok := ByID("workbuddy")
+	if !ok || info.ID != WorkBuddy || info.Writable || info.Title != "WorkBuddy" {
+		t.Fatalf("%+v %v", info, ok)
+	}
+	got, err := ParseSelection("workbuddy", false)
+	if err != nil || len(got) != 1 || got[0] != WorkBuddy {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got := WritableOnly([]ID{Codex, WorkBuddy, Pi}); len(got) != 2 || got[0] != Codex || got[1] != Pi {
+		t.Fatalf("WritableOnly kept WorkBuddy: %v", got)
+	}
+	cmd, how, docs := installHelp(WorkBuddy, "linux")
+	if cmd != "" || len(how) != 1 || docs != "" || strings.Contains(how[0], "http") {
+		t.Fatal(cmd, how, docs)
+	}
+}
+
 func TestCodexPickerLine(t *testing.T) {
 	info, ok := ByID(Codex)
 	if !ok || info.ID != "codex" || info.Title != "Codex / ChatGPT" {
@@ -69,7 +87,7 @@ func TestCodexPickerLine(t *testing.T) {
 	if got := FormatPickerLine(1, info); got != want {
 		t.Fatalf("%q", got)
 	}
-	order := []ID{Codex, ClaudeCode, ClaudeDesktop, Gemini, OpenCode, Pi, Grok}
+	order := []ID{Codex, ClaudeCode, ClaudeDesktop, Gemini, OpenCode, Pi, Grok, WorkBuddy}
 	cat := Catalog()
 	if len(cat) != len(order) {
 		t.Fatalf("catalog %d", len(cat))
