@@ -1,6 +1,6 @@
 // Package imageskill installs the DeepRouter image Skill into the Skill
 // directories of Codex, Claude Code, Claude Desktop (local Code sessions),
-// Grok Build, Gemini CLI, OpenCode, Pi, and WorkBuddy.
+// Grok Build, Antigravity CLI, OpenCode, Pi, and WorkBuddy.
 //
 // The Skill files are embedded in the binary, so an install is offline. It
 // never downloads a newer copy, never runs the Skill's script, never calls an
@@ -71,15 +71,17 @@ func FileList() []string {
 //	Claude Code     https://code.claude.com/docs/en/skills
 //	Claude Desktop  https://code.claude.com/docs/en/desktop (local Code tab only)
 //	Grok Build      https://docs.x.ai/build/features/skills-plugins-marketplaces
-//	Gemini CLI      https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md
+//	Antigravity CLI https://antigravity.google (user-level ~/.gemini/config/skills)
 //
 // OpenCode and Pi discover local Skills through their official roots and
 // documented compatibility paths. ChatGPT Chat/Work local loading is unverified.
 // WorkBuddy desktop reads ~/.workbuddy/skills (user level); the project level
 // <project>/.workbuddy/skills follows the same shape as Grok, a trade-off
-// rather than a documented project path.
+// rather than a documented project path. The same holds for Antigravity CLI:
+// only ~/.gemini/config/skills is documented, so the project level mirrors it
+// as <project>/.gemini/config/skills.
 func Targets() []apps.ID {
-	return []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi, apps.WorkBuddy}
+	return []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Antigravity, apps.OpenCode, apps.Pi, apps.WorkBuddy}
 }
 
 // DefaultTargets is what an empty --apps and Enter in the picker install.
@@ -113,19 +115,20 @@ type Locations struct {
 //	Claude Code, user:        ~/.claude/skills, or $CLAUDE_CONFIG_DIR/skills
 //	Claude Desktop, user:     ~/.claude/skills (CLAUDE_CONFIG_DIR is not used)
 //	Claude Code / Desktop, project: <project>/.claude/skills
-//	Codex, Gemini CLI, user:  ~/.agents/skills
-//	Codex, Gemini CLI, project: <project>/.agents/skills
+//	Codex, user:              ~/.agents/skills
+//	Codex, project:           <project>/.agents/skills
+//	Antigravity CLI, user:    ~/.gemini/config/skills (%USERPROFILE% on Windows)
+//	Antigravity CLI, project: <project>/.gemini/config/skills
 //	Grok Build, user:         ~/.grok/skills
 //	Grok Build, project:      <project>/.grok/skills
 //	WorkBuddy, user:          ~/.workbuddy/skills
 //	WorkBuddy, project:       <project>/.workbuddy/skills
 //
 // Codex still reads the older ~/.codex/skills, but ~/.agents/skills is the
-// documented place, and CODEX_HOME does not move it. Gemini CLI reads
-// .gemini/skills too, but .agents/skills is its documented alias and wins
-// within a tier, so the Skill is not copied to .gemini/skills. Grok Build
-// also reads ~/.agents/skills; CheckAll uses that when Codex or Gemini CLI
-// is selected too.
+// documented place, and CODEX_HOME does not move it. Antigravity CLI has its
+// own folder and does not share ~/.agents/skills with Codex, so selecting both
+// writes two copies. Grok Build also reads ~/.agents/skills; CheckAll uses
+// that when Codex is selected too.
 func SkillsRoot(id apps.ID, loc Locations) (root, base string, err error) {
 	base = loc.Home
 	if loc.Project != "" {
@@ -141,8 +144,10 @@ func SkillsRoot(id apps.ID, loc Locations) (root, base string, err error) {
 		}
 	case apps.ClaudeDesktop:
 		root = filepath.Join(base, ".claude", "skills")
-	case apps.Codex, apps.Gemini:
+	case apps.Codex:
 		root = filepath.Join(base, ".agents", "skills")
+	case apps.Antigravity:
+		root = filepath.Join(base, ".gemini", "config", "skills")
 	case apps.Grok:
 		root = filepath.Join(base, ".grok", "skills")
 	case apps.WorkBuddy:
@@ -458,10 +463,10 @@ func sameSums(a, b map[string]string) bool {
 // CheckAll checks every destination for ids before anything is written, so
 // one unsafe destination stops the whole install. Each folder appears once,
 // with every program that reads it. For a user-level install, Grok Build
-// shares ~/.agents/skills when Codex or Gemini CLI is selected too, instead
+// shares ~/.agents/skills when Codex is selected too, instead
 // of a second copy in ~/.grok/skills.
 func CheckAll(ids []apps.ID, loc Locations) ([]Plan, error) {
-	agents := loc.Project == "" && (apps.Contains(ids, apps.Codex) || apps.Contains(ids, apps.Gemini))
+	agents := loc.Project == "" && apps.Contains(ids, apps.Codex)
 	var plans []Plan
 	for _, id := range ids {
 		if id == apps.OpenCode || id == apps.Pi {

@@ -38,7 +38,8 @@ func TestProgramMenuLayout(t *testing.T) {
 					var programOut, skillOut bytes.Buffer
 					printProgramMenu(&programOut, programs, true, width)
 					printProgramMenu(&skillOut, targets, false, width)
-					programColumn, skillColumn := 27, 19
+					// "5) Antigravity CLI" is the widest Skill row title: 18 columns + 2.
+					programColumn, skillColumn := 27, 20
 					if width == 40 {
 						programColumn, skillColumn = 3, 3
 					}
@@ -67,7 +68,7 @@ func windowsProgramMenuRows(programs []apps.Info, lang string) []apps.Info {
 		apps.Codex:         `Codex CLI and ChatGPT desktop app share %USERPROFILE%\.codex\config.toml`,
 		apps.ClaudeCode:    `%USERPROFILE%\.claude\settings.json`,
 		apps.ClaudeDesktop: `%LOCALAPPDATA%\Claude-3p\configLibrary`,
-		apps.Gemini:        `%USERPROFILE%\.gemini\settings.json`,
+		apps.Antigravity:   `%USERPROFILE%\.gemini\antigravity-cli\settings.json`,
 		apps.OpenCode:      `Local shared config: %USERPROFILE%\.config\opencode\opencode.json(c)`,
 		apps.Pi:            `%USERPROFILE%\.pi\agent\`,
 		apps.Grok:          `%USERPROFILE%\.grok\config.toml`,

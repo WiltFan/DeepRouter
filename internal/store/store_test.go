@@ -80,3 +80,32 @@ func TestValidName(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestLoadAdoptsLegacyGeminiApply(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	legacy := `{"version":1,"apply":{"codex":true,"shell":true,"gemini":true,"gemini_path":"/h/.gemini/settings.json"}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Apply.Antigravity || st.Apply.AntigravityPath != "/h/.gemini/settings.json" || !st.Apply.Codex {
+		t.Fatalf("%+v", st.Apply)
+	}
+	// New keys win over the legacy ones.
+	path2 := filepath.Join(dir, "new.json")
+	current := `{"version":1,"apply":{"gemini":true,"gemini_path":"/old","antigravity_path":"/new"}}`
+	if err := os.WriteFile(path2, []byte(current), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Load(path2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Apply.AntigravityPath != "/new" {
+		t.Fatalf("%+v", st.Apply)
+	}
+}

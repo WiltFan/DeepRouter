@@ -90,9 +90,11 @@ func TestSkillsRoot(t *testing.T) {
 		{apps.ClaudeDesktop, Locations{Home: home}, filepath.Join(home, ".claude", "skills"), home, false},
 		{apps.ClaudeDesktop, Locations{Home: home, ClaudeConfigDir: filepath.Join("cfg", "claude")}, filepath.Join(home, ".claude", "skills"), home, false},
 		{apps.ClaudeDesktop, Locations{Home: home, Project: project}, filepath.Join(project, ".claude", "skills"), project, false},
-		// Gemini CLI uses the .agents/skills alias, never .gemini/skills.
-		{apps.Gemini, Locations{Home: home}, filepath.Join(home, ".agents", "skills"), home, false},
-		{apps.Gemini, Locations{Home: home, Project: project}, filepath.Join(project, ".agents", "skills"), project, false},
+		// Antigravity CLI has its own documented folder and does not share
+		// .agents/skills with Codex.
+		{apps.Antigravity, Locations{Home: home}, filepath.Join(home, ".gemini", "config", "skills"), home, false},
+		{apps.Antigravity, Locations{Home: winHome}, filepath.Join(winHome, ".gemini", "config", "skills"), winHome, false},
+		{apps.Antigravity, Locations{Home: home, Project: project}, filepath.Join(project, ".gemini", "config", "skills"), project, false},
 		{apps.Grok, Locations{Home: home}, filepath.Join(home, ".grok", "skills"), home, false},
 		{apps.Grok, Locations{Home: home, Project: project}, filepath.Join(project, ".grok", "skills"), project, false},
 		{apps.WorkBuddy, Locations{Home: home}, filepath.Join(home, ".workbuddy", "skills"), home, false},
@@ -113,11 +115,11 @@ func TestSkillsRoot(t *testing.T) {
 		if err != nil || root != c.root || base != c.base {
 			t.Errorf("%s %+v: root %q base %q err %v, want %q %q", c.id, c.loc, root, base, err, c.root, c.base)
 		}
-		if strings.Contains(root, ".codex") || strings.Contains(root, ".gemini") {
+		if strings.Contains(root, ".codex") || (strings.Contains(root, ".gemini") && c.id != apps.Antigravity) {
 			t.Errorf("%s uses a folder it should not: %s", c.id, root)
 		}
 	}
-	for _, id := range []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini} {
+	for _, id := range []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Antigravity} {
 		if !Supported(id) {
 			t.Errorf("%s not supported", id)
 		}
@@ -191,11 +193,12 @@ func TestCheckAllSharedFolders(t *testing.T) {
 			skill(home, ".agents", "skills"): {apps.Codex},
 			skill(home, ".claude", "skills"): {apps.ClaudeCode},
 		}},
-		{"gemini alone uses .agents", []apps.ID{apps.Gemini}, user, map[string][]apps.ID{
-			skill(home, ".agents", "skills"): {apps.Gemini},
+		{"antigravity alone uses its own folder", []apps.ID{apps.Antigravity}, user, map[string][]apps.ID{
+			skill(home, ".gemini", "config", "skills"): {apps.Antigravity},
 		}},
-		{"gemini and codex share", []apps.ID{apps.Gemini, apps.Codex}, user, map[string][]apps.ID{
-			skill(home, ".agents", "skills"): {apps.Codex, apps.Gemini},
+		{"antigravity and codex are two copies", []apps.ID{apps.Antigravity, apps.Codex}, user, map[string][]apps.ID{
+			skill(home, ".agents", "skills"):           {apps.Codex},
+			skill(home, ".gemini", "config", "skills"): {apps.Antigravity},
 		}},
 		{"grok alone uses .grok", []apps.ID{apps.Grok}, user, map[string][]apps.ID{
 			skill(home, ".grok", "skills"): {apps.Grok},
@@ -203,8 +206,9 @@ func TestCheckAllSharedFolders(t *testing.T) {
 		{"grok with codex shares .agents", []apps.ID{apps.Grok, apps.Codex}, user, map[string][]apps.ID{
 			skill(home, ".agents", "skills"): {apps.Codex, apps.Grok},
 		}},
-		{"grok with gemini shares .agents", []apps.ID{apps.Gemini, apps.Grok}, user, map[string][]apps.ID{
-			skill(home, ".agents", "skills"): {apps.Grok, apps.Gemini},
+		{"grok with antigravity keeps both folders", []apps.ID{apps.Antigravity, apps.Grok}, user, map[string][]apps.ID{
+			skill(home, ".grok", "skills"):             {apps.Grok},
+			skill(home, ".gemini", "config", "skills"): {apps.Antigravity},
 		}},
 		{"grok with claude code keeps .grok", []apps.ID{apps.Grok, apps.ClaudeCode}, user, map[string][]apps.ID{
 			skill(home, ".grok", "skills"):   {apps.Grok},
@@ -225,15 +229,17 @@ func TestCheckAllSharedFolders(t *testing.T) {
 			skill(home, ".claude", "skills"): {apps.ClaudeCode, apps.ClaudeDesktop},
 		}},
 		{"all eight, user", Targets(), user, map[string][]apps.ID{
-			skill(home, ".agents", "skills"):    {apps.Codex, apps.Grok, apps.Gemini, apps.OpenCode, apps.Pi},
-			skill(home, ".claude", "skills"):    {apps.ClaudeCode, apps.ClaudeDesktop},
-			skill(home, ".workbuddy", "skills"): {apps.WorkBuddy},
+			skill(home, ".agents", "skills"):           {apps.Codex, apps.Grok, apps.OpenCode, apps.Pi},
+			skill(home, ".gemini", "config", "skills"): {apps.Antigravity},
+			skill(home, ".claude", "skills"):           {apps.ClaudeCode, apps.ClaudeDesktop},
+			skill(home, ".workbuddy", "skills"):        {apps.WorkBuddy},
 		}},
 		{"all eight, project", Targets(), proj, map[string][]apps.ID{
-			skill(project, ".agents", "skills"):    {apps.Codex, apps.Gemini, apps.OpenCode, apps.Pi},
-			skill(project, ".claude", "skills"):    {apps.ClaudeCode, apps.ClaudeDesktop},
-			skill(project, ".grok", "skills"):      {apps.Grok},
-			skill(project, ".workbuddy", "skills"): {apps.WorkBuddy},
+			skill(project, ".agents", "skills"):           {apps.Codex, apps.OpenCode, apps.Pi},
+			skill(project, ".gemini", "config", "skills"): {apps.Antigravity},
+			skill(project, ".claude", "skills"):           {apps.ClaudeCode, apps.ClaudeDesktop},
+			skill(project, ".grok", "skills"):             {apps.Grok},
+			skill(project, ".workbuddy", "skills"):        {apps.WorkBuddy},
 		}},
 	}
 	for _, c := range cases {
@@ -251,7 +257,7 @@ func TestCheckAllSharedFolders(t *testing.T) {
 			}
 		}
 		for _, p := range plans {
-			if strings.Contains(p.Dir, ".gemini") || strings.Contains(p.Dir, ".codex") {
+			if strings.Contains(p.Dir, ".codex") || (strings.Contains(p.Dir, ".gemini") && !apps.Contains(p.Apps, apps.Antigravity)) {
 				t.Fatalf("%s: writes %s", c.name, p.Dir)
 			}
 		}
@@ -302,9 +308,17 @@ func TestCheckAllSharedConflictIsOnePlan(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(p.Dir, "SKILL.md"), []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plans, err := CheckAll([]apps.ID{apps.Codex, apps.Gemini, apps.Grok}, loc)
-	if err != nil || len(plans) != 1 || plans[0].State != Different || len(plans[0].Apps) != 3 {
+	// Codex and Grok share ~/.agents/skills, so they are one plan; Antigravity
+	// CLI has its own folder.
+	plans, err := CheckAll([]apps.ID{apps.Codex, apps.Antigravity, apps.Grok}, loc)
+	if err != nil || len(plans) != 2 {
 		t.Fatalf("%+v %v", plans, err)
+	}
+	if plans[0].State != Different || !sameIDs(plans[0].Apps, []apps.ID{apps.Codex, apps.Grok}) {
+		t.Fatalf("agents plan %+v", plans[0])
+	}
+	if plans[1].State != Missing || !sameIDs(plans[1].Apps, []apps.ID{apps.Antigravity}) {
+		t.Fatalf("antigravity plan %+v", plans[1])
 	}
 }
 

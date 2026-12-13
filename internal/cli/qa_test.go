@@ -297,7 +297,7 @@ func TestReportSkippedDoesNotSayPassed(t *testing.T) {
 	defer srv.Close()
 	if _, _, code := run(t, home, nil, "setup",
 		"--base-url", srv.URL, "--api-key", testgate.GoodKey,
-		"--apps", "gemini", "--gemini-model", "default"); code != 0 {
+		"--apps", "antigravity", "--antigravity-model", "default"); code != 0 {
 		t.Fatal(code)
 	}
 	// Replace the saved model list behavior by pointing test at a gateway
@@ -672,7 +672,7 @@ func TestSetupSummaryLabelsAndColumns(t *testing.T) {
 		t.Errorf("the Codex key line should come before the gateway check hint:\n%s", out)
 	}
 
-	out, errOut, code = run(t, t.TempDir(), nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,gemini")
+	out, errOut, code = run(t, t.TempDir(), nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,antigravity")
 	if code != 0 {
 		t.Fatalf("setup gemini %d\n%s\n%s", code, out, errOut)
 	}
@@ -680,8 +680,8 @@ func TestSetupSummaryLabelsAndColumns(t *testing.T) {
 	if useUserEnv() {
 		shellRow = "\n  User environment "
 	}
-	if gem, sh := strings.Index(out, "\n  Gemini CLI "), strings.Index(out, shellRow); gem < 0 || sh < gem {
-		t.Errorf("the shell row should follow the Gemini CLI row:\n%s", out)
+	if gem, sh := strings.Index(out, "\n  Antigravity CLI "), strings.Index(out, shellRow); gem < 0 || sh < gem {
+		t.Errorf("the shell row should follow the Antigravity CLI row:\n%s", out)
 	}
 }
 
@@ -999,17 +999,17 @@ func TestPickModelExplainsWhenEveryCandidateFailed(t *testing.T) {
 		kept string
 		want string
 	}{
-		{false, "", "No Gemini CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
-		{false, "gemini-2.5-pro", "No Gemini CLI model answered. Timed-out and failed models were skipped. Press Enter to keep the existing model gemini-2.5-pro, or type a model id (it will be tested)."},
-		{true, "", "Gemini CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
-		{true, "gemini-2.5-pro", "Gemini CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车保留已有模型 gemini-2.5-pro，或手动输入模型 id（会再测一次）。"},
+		{false, "", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
+		{false, "gemini-2.5-pro", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to keep the existing model gemini-2.5-pro, or type a model id (it will be tested)."},
+		{true, "", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
+		{true, "gemini-2.5-pro", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车保留已有模型 gemini-2.5-pro，或手动输入模型 id（会再测一次）。"},
 	}
 	// A typed id is tested before it is returned.
 	srv := testgate.New()
 	defer srv.Close()
 	for _, tc := range cases {
 		var stderr bytes.Buffer
-		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("gemini-3.8-flash\n")), &stderr, "Gemini CLI", "gemini", models, tc.zh, srv.URL, testgate.GoodKey, "", probe, tc.kept)
+		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("gemini-3.8-flash\n")), &stderr, "Antigravity CLI", "gemini", models, tc.zh, srv.URL, testgate.GoodKey, "", probe, tc.kept)
 		if err != nil || clear || got != "gemini-3.8-flash" {
 			t.Fatalf("zh %v kept %q id %q clear %v err %v\n%s", tc.zh, tc.kept, got, clear, err, stderr.String())
 		}
@@ -1036,8 +1036,8 @@ func TestTypedModelIsAcceptedWhenEveryCandidateFails(t *testing.T) {
 	for _, tc := range []struct {
 		lang, want string
 	}{
-		{"en_US.UTF-8", "No Gemini CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
-		{"zh_CN.UTF-8", "Gemini CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
+		{"en_US.UTF-8", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
+		{"zh_CN.UTF-8", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			t.Setenv("LC_ALL", tc.lang)
@@ -1052,7 +1052,7 @@ func TestTypedModelIsAcceptedWhenEveryCandidateFails(t *testing.T) {
 			if strings.Contains(stderr, "  2) gemini-2.5-pro") || strings.Contains(stderr, "  2) gemini-2.0-flash") {
 				t.Fatalf("failed models stayed in the menu:\n%s", stderr)
 			}
-			settings := mustRead(t, filepath.Join(os.Getenv("HOME"), ".gemini", "settings.json"))
+			settings := mustRead(t, agySettingsPath(os.Getenv("HOME")))
 			if !strings.Contains(settings, "gemini-3.8-flash") {
 				t.Fatalf("settings:\n%s", settings)
 			}
@@ -1210,13 +1210,13 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 			}
 
 			home = t.TempDir()
-			out, errOut, code = run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "gemini")
+			out, errOut, code = run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "antigravity")
 			if code != 0 {
 				t.Fatalf("gemini %d\n%s\n%s", code, out, errOut)
 			}
-			settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-			if strings.Contains(settings, `"name"`) {
-				t.Fatalf("gemini model was set:\n%s", settings)
+			settings := mustRead(t, agySettingsPath(home))
+			if strings.Contains(settings, `"customModelsConfig"`) {
+				t.Fatalf("antigravity model was set:\n%s", settings)
 			}
 
 			home = t.TempDir()
@@ -1258,7 +1258,7 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 		if !strings.Contains(stderr, "  1) "+clientDefaultModelEN) {
 			t.Fatalf("gemini menu:\n%s", stderr)
 		}
-		settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
+		settings := mustRead(t, agySettingsPath(home))
 		if strings.Contains(settings, `"name"`) {
 			t.Fatalf("gemini model was set:\n%s", settings)
 		}
@@ -1319,13 +1319,13 @@ func TestSetupGrokErrorsWhenNoModelAnswers(t *testing.T) {
 			}
 
 			home = t.TempDir()
-			out, errOut, code = run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "gemini")
+			out, errOut, code = run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "antigravity")
 			if code != 0 {
 				t.Fatalf("gemini %d\n%s\n%s", code, out, errOut)
 			}
-			settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-			if strings.Contains(settings, `"name"`) {
-				t.Fatalf("gemini model was set:\n%s", settings)
+			settings := mustRead(t, agySettingsPath(home))
+			if strings.Contains(settings, `"customModelsConfig"`) {
+				t.Fatalf("antigravity model was set:\n%s", settings)
 			}
 		})
 	}
@@ -1467,7 +1467,7 @@ func TestHangingUnselectedModelDoesNotFailTheOtherClients(t *testing.T) {
 
 	home := t.TempDir()
 	start := time.Now()
-	out, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,grok,gemini", "--no-shell")
+	out, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,grok,antigravity", "--no-shell")
 	if code != 0 {
 		t.Fatalf("setup %d after %s\n%s\n%s", code, time.Since(start), out, errOut)
 	}
@@ -1482,9 +1482,9 @@ func TestHangingUnselectedModelDoesNotFailTheOtherClients(t *testing.T) {
 	if strings.Contains(codex, `model = "`) {
 		t.Fatalf("codex model was set:\n%s", codex)
 	}
-	settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if strings.Contains(settings, `"name"`) {
-		t.Fatalf("gemini model was set:\n%s", settings)
+	settings := mustRead(t, agySettingsPath(home))
+	if strings.Contains(settings, `"customModelsConfig"`) {
+		t.Fatalf("antigravity model was set:\n%s", settings)
 	}
 
 	start = time.Now()
@@ -1587,7 +1587,7 @@ func TestTestFallsBackWhenTheNewestHangs(t *testing.T) {
 	}, func(context.Context, io.Writer, io.Writer, string, ...string) error { return nil })
 	withTerminal(t)
 	home := t.TempDir()
-	out, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,grok,gemini", "--no-shell")
+	out, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,grok,antigravity", "--no-shell")
 	if code != 0 {
 		t.Fatalf("setup %d\n%s\n%s", code, out, errOut)
 	}

@@ -333,14 +333,14 @@ func TestApplyUserEnvSkipsShellFile(t *testing.T) {
 	}
 }
 
-func TestApplyGeminiKeepsOtherSettingsAndShellLines(t *testing.T) {
+func TestApplyAntigravityKeepsOtherSettingsAndShellLines(t *testing.T) {
 	home := t.TempDir()
-	settings := filepath.Join(home, ".gemini", "settings.json")
+	settings := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
 	rc := filepath.Join(home, ".zshrc")
 	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	original := []byte("{\n  \"ui\": {\"theme\": \"dark\"},\n  \"model\": {\"maxSessionTurns\": 4}\n}\n")
+	original := []byte("{\n  \"ui\": {\"theme\": \"dark\"},\n  \"customModelsConfig\": {\"customModels\": {\"mine\": {\"modelName\": \"gemini-api://mine\"}}}\n}\n")
 	if err := os.WriteFile(settings, original, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -349,25 +349,34 @@ func TestApplyGeminiKeepsOtherSettingsAndShellLines(t *testing.T) {
 	}
 	backups := backup.Store{Dir: filepath.Join(home, ".deeprouter", "backups")}
 	req := Request{
-		GeminiPath:     settings,
-		RCFile:         rc,
-		Shell:          "zsh",
-		BaseURL:        "https://deeprouter.top/v1",
-		APIKey:         "sk-test-value",
-		GeminiModel:    "gemini-2.5-pro",
-		TouchGemini:    true,
-		SetGeminiModel: true,
-		Backups:        backups,
+		AntigravityPath:     settings,
+		RCFile:              rc,
+		Shell:               "zsh",
+		BaseURL:             "https://deeprouter.top/v1",
+		APIKey:              "sk-test-value",
+		AntigravityModel:    "gemini-2.5-pro",
+		TouchAntigravity:    true,
+		SetAntigravityModel: true,
+		Backups:             backups,
 	}
-	if _, err := Apply(req); err != nil {
+	report, err := Apply(req)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if report.AntigravityPath != settings {
+		t.Fatalf("report %+v", report)
 	}
 	if _, err := Apply(req); err != nil {
 		t.Fatal(err)
 	}
 	text := mustReadApply(t, settings)
-	if !strings.Contains(text, `"theme": "dark"`) || !strings.Contains(text, `"maxSessionTurns": 4`) || !strings.Contains(text, `"selectedType": "gemini-api-key"`) || !strings.Contains(text, `"name": "gemini-2.5-pro"`) {
-		t.Fatalf("settings:\n%s", text)
+	for _, want := range []string{`"theme": "dark"`, `"modelProvider": "gemini"`, `"mine"`, `"modelName": "gemini-api://gemini-2.5-pro"`, `"toolFormatterType": "TOOL_FORMATTER_TYPE_NONE"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("settings missing %s:\n%s", want, text)
+		}
+	}
+	if info, err := os.Stat(settings); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v %v", info.Mode().Perm(), err)
 	}
 	shell := mustReadApply(t, rc)
 	if !strings.Contains(shell, "export KEEP_ME=1") || !strings.Contains(shell, "GOOGLE_GEMINI_BASE_URL='https://deeprouter.top'") || strings.Contains(shell, "/v1") || strings.Contains(shell, "ANTHROPIC_") {
@@ -385,6 +394,34 @@ func TestApplyGeminiKeepsOtherSettingsAndShellLines(t *testing.T) {
 	}
 	if mustReadApply(t, settings) != string(original) || mustReadApply(t, rc) != "export KEEP_ME=1\n" {
 		t.Fatalf("settings:\n%s\nrc:\n%s", mustReadApply(t, settings), mustReadApply(t, rc))
+	}
+}
+
+func TestApplyAntigravityDefaultModelKeepsCustomModels(t *testing.T) {
+	home := t.TempDir()
+	settings := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"customModelsConfig":{"customModels":{"mine":{"modelName":"gemini-api://mine"}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Apply(Request{
+		AntigravityPath:       settings,
+		RCFile:                filepath.Join(home, ".zshrc"),
+		Shell:                 "zsh",
+		BaseURL:               "https://deeprouter.top/v1",
+		APIKey:                "sk-test-value",
+		TouchAntigravity:      true,
+		ClearAntigravityModel: true,
+		Backups:               backup.Store{Dir: filepath.Join(home, "backups")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := mustReadApply(t, settings)
+	if !strings.Contains(text, `"modelProvider": "gemini"`) || !strings.Contains(text, `"mine"`) || strings.Contains(text, "deeprouter") {
+		t.Fatalf("settings:\n%s", text)
 	}
 }
 

@@ -193,7 +193,7 @@ type Program struct {
 //   - OpenAI https://api.openai.com: Codex calls POST /v1/responses with
 //     base_url https://api.openai.com/v1 and wire_api=responses. Current
 //     Codex rejects wire_api=chat. Claude Code and Claude Desktop call
-//     {origin}/v1/messages, which this host does not serve. Gemini CLI calls
+//     {origin}/v1/messages, which this host does not serve. Antigravity CLI (agy) calls
 //     {origin}/v1beta/models/{model}:generateContent, which it does not serve.
 //     Grok Build writes POST /v1/chat/completions; that route exists, but the
 //     client is xAI's and is offered on the xAI preset instead.
@@ -201,9 +201,9 @@ type Program struct {
 //     to the origin (no /v1) and ANTHROPIC_API_KEY, then POSTs /v1/messages
 //     with x-api-key. Claude Desktop's gateway field is the same origin and
 //     inferenceGatewayAuthScheme is x-api-key. Gateways still use
-//     ANTHROPIC_AUTH_TOKEN and bearer. Codex, Grok Build, and Gemini CLI do
+//     ANTHROPIC_AUTH_TOKEN and bearer. Codex, Grok Build, and Antigravity CLI do
 //     not speak the Messages API.
-//   - Google Gemini https://generativelanguage.googleapis.com: Gemini CLI
+//   - Google Gemini https://generativelanguage.googleapis.com: Antigravity CLI
 //     sets GOOGLE_GEMINI_BASE_URL to the origin and the SDK appends
 //     /v1beta/models/{model}:generateContent with x-goog-api-key. The
 //     OpenAI-compatible path is /v1beta/openai, which this writer does not
@@ -249,7 +249,7 @@ func newAPIPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: true, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -259,7 +259,7 @@ func linkmeshPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: true, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -269,7 +269,7 @@ func openaiPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: false, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -279,7 +279,7 @@ func anthropicPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: true, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: false, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -289,7 +289,7 @@ func geminiPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: false, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: true, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -299,7 +299,7 @@ func xaiPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: true, Route: "POST /v1/chat/completions"},
-		{App: apps.Gemini, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
+		{App: apps.Antigravity, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }
 
@@ -364,7 +364,7 @@ func Offered(id string) []apps.ID {
 
 // DefaultPrograms is what Enter and setup without --apps configure.
 // It is the first offered app: Codex on the gateways, OpenAI, and xAI;
-// Claude Code on Anthropic; Gemini CLI on Google Gemini.
+// Claude Code on Anthropic; Antigravity CLI on Google Gemini.
 func DefaultPrograms(id string) []apps.ID {
 	offered := Offered(id)
 	if len(offered) == 0 {

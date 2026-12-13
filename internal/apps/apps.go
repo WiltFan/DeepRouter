@@ -15,7 +15,7 @@ const (
 	ClaudeDesktop ID = "claude-desktop"
 	Codex         ID = "codex"
 	Grok          ID = "grok"
-	Gemini        ID = "gemini"
+	Antigravity   ID = "antigravity"
 	OpenCode      ID = "opencode"
 	Pi            ID = "pi"
 	WorkBuddy     ID = "workbuddy"
@@ -37,7 +37,7 @@ func Catalog() []Info {
 		{ID: Codex, Title: "Codex / ChatGPT", ModelKind: "gpt", Writable: true, Note: codexNote()},
 		{ID: ClaudeCode, Title: "Claude Code", ModelKind: "claude", Writable: true, Note: claudeCodeNote()},
 		{ID: ClaudeDesktop, Title: "Claude Desktop", ModelKind: "claude", Writable: true, Note: claudeDesktopNote()},
-		{ID: Gemini, Title: "Gemini CLI", ModelKind: "gemini", Writable: true, Note: geminiNote()},
+		{ID: Antigravity, Title: "Antigravity CLI", ModelKind: "gemini", Writable: true, Note: antigravityNote()},
 		{ID: OpenCode, Title: "OpenCode", ModelKind: "chat", Writable: true, Note: "Local shared config: " + userPathNote(`.config/opencode/opencode.json(c)`)},
 		{ID: Pi, Title: "Pi Coding CLI", ModelKind: "chat", Writable: true, Note: userPathNote(`.pi/agent/`)},
 		{ID: Grok, Title: "Grok Build", ModelKind: "grok", Writable: true, Note: grokNote()},
@@ -97,17 +97,16 @@ func grokNote() string {
 	return "~/.grok/config.toml"
 }
 
-func geminiNote() string {
+func antigravityNote() string {
 	if runtime.GOOS == "windows" {
-		return `%USERPROFILE%\.gemini\settings.json`
+		return `%USERPROFILE%\.gemini\antigravity-cli\settings.json`
 	}
-	return "~/.gemini/settings.json"
+	return "~/.gemini/antigravity-cli/settings.json"
 }
 
 // InstallHelp is the official install commands and docs for a program.
 // command is the executable name. It is empty for Claude Desktop.
-// how is every install command to show; Gemini CLI includes npm and, off
-// Windows, Homebrew.
+// how is every install command to show.
 func InstallHelp(id ID) (command string, how []string, docs string) {
 	return installHelp(id, runtime.GOOS)
 }
@@ -128,12 +127,12 @@ func installHelp(id ID, goos string) (command string, how []string, docs string)
 			return "grok", []string{"irm https://x.ai/cli/install.ps1 | iex"}, "https://docs.x.ai/build/overview"
 		}
 		return "grok", []string{"curl -fsSL https://x.ai/cli/install.sh | bash"}, "https://docs.x.ai/build/overview"
-	case Gemini:
-		how = []string{"npm install -g @google/gemini-cli"}
-		if goos != "windows" {
-			how = append(how, "brew install gemini-cli")
+	case Antigravity:
+		if goos == "windows" {
+			// No official PowerShell installer address is confirmed; point at the docs.
+			return "agy", []string{"https://antigravity.google"}, "https://antigravity.google"
 		}
-		return "gemini", how, "https://geminicli.com/docs/get-started/installation/"
+		return "agy", []string{"curl -fsSL https://antigravity.google/cli/install.sh | bash"}, "https://antigravity.google"
 	case OpenCode:
 		return "opencode", []string{"npm install -g @opencode/cli"}, "https://opencode.ai/docs/"
 	case Pi:
@@ -192,9 +191,7 @@ func ParseIndexed(answer string, rows []Info, emptyDefault []ID) ([]ID, error) {
 }
 
 func parseSelection(answer string, emptyIsDefault bool, emptyDefault []ID) ([]ID, error) {
-	return parseSelectionRows(answer, emptyIsDefault, emptyDefault, []Info{
-		{ID: Codex}, {ID: ClaudeCode}, {ID: ClaudeDesktop}, {ID: Grok}, {ID: Gemini},
-	})
+	return parseSelectionRows(answer, emptyIsDefault, emptyDefault, Catalog())
 }
 
 func parseSelectionRows(answer string, emptyIsDefault bool, emptyDefault []ID, rows []Info) ([]ID, error) {
@@ -223,6 +220,8 @@ func parseSelectionRows(answer string, emptyIsDefault bool, emptyDefault []ID, r
 			id = rows[n-1].ID
 		} else if info, ok := lookup(field); ok {
 			id = info.ID
+		} else if err := removedError(field); err != nil {
+			return nil, err
 		} else {
 			return nil, fmt.Errorf("unknown program %q", field)
 		}
@@ -257,7 +256,35 @@ func Contains(ids []ID, id ID) bool {
 	return false
 }
 
+// aliases are extra names ParseSelection accepts for a program id.
+var aliases = map[string]ID{"agy": Antigravity}
+
+// removedIDs are program ids that were dropped and are not mapped silently.
+// Gemini CLI was replaced by Antigravity CLI (agy).
+var removedIDs = map[string]bool{"gemini": true, "gemini-cli": true}
+
+// RemovedIDError is returned for a dropped program id. The cli package turns
+// it into a bilingual message; Error is the English text.
+type RemovedIDError struct{ Name string }
+
+func (e *RemovedIDError) Error() string {
+	return fmt.Sprintf("program %q was removed: Gemini CLI is replaced by Antigravity CLI; use \"antigravity\" (alias \"agy\")", e.Name)
+}
+
+// removedError is a *RemovedIDError when name is a dropped id, else nil.
+// Only program selection uses it: the "gemini" provider preset and gemini-*
+// model names are unrelated.
+func removedError(name string) error {
+	if removedIDs[strings.ToLower(strings.TrimSpace(name))] {
+		return &RemovedIDError{Name: name}
+	}
+	return nil
+}
+
 func lookup(name string) (Info, bool) {
+	if id, ok := aliases[strings.ToLower(name)]; ok {
+		return ByID(id)
+	}
 	for _, info := range Catalog() {
 		if strings.EqualFold(string(info.ID), name) || strings.EqualFold(info.Title, name) {
 			return info, true

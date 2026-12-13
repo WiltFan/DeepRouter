@@ -65,8 +65,8 @@ func (e env) writePaths(prof store.Profile, req apply.Request) []string {
 	if req.TouchGrok {
 		add(e.layout.GrokPath)
 	}
-	if req.TouchGemini {
-		add(e.layout.GeminiPath)
+	if req.TouchAntigravity {
+		add(e.layout.AntigravityPath)
 	}
 	if req.TouchOpenCode {
 		add(req.OpenCodePath)
@@ -91,7 +91,7 @@ func (e env) writePaths(prof store.Profile, req apply.Request) []string {
 			add(files.ProfilePath)
 		}
 	}
-	if req.TouchShell || req.TouchGemini {
+	if req.TouchShell || req.TouchAntigravity {
 		if e.userEnv {
 			add(userenv.RecordPath(e.layout.ConfigDir))
 		} else {
@@ -117,7 +117,7 @@ func (e env) snapshotWrite(prof store.Profile, req apply.Request) writeSnapshot 
 		snap.dirs = appendMissingDirs(snap.dirs, path, seenDir)
 	}
 	snap.kept = listTree(snap.backups)
-	if e.userEnv && (req.TouchShell || req.TouchGemini) {
+	if e.userEnv && (req.TouchShell || req.TouchAntigravity) {
 		if st := userenv.Active(); st != nil {
 			snap.env = st
 			for _, key := range userenv.ManagedKeys {

@@ -36,7 +36,7 @@ func cmdSkill(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 
 func cmdSkillInstall(args []string, stdout, stderr io.Writer) (int, error) {
 	fs := newFlagSet("skill install", stderr, skillHelp, skillHelpZH)
-	appsFlag := fs.String("apps", "", "codex, claude-code, claude-desktop, grok, gemini, opencode, pi, workbuddy (default: claude-code,codex)")
+	appsFlag := fs.String("apps", "", "codex, claude-code, claude-desktop, grok, antigravity (alias agy), opencode, pi, workbuddy (default: claude-code,codex)")
 	project := fs.String("project", "", "install into this project directory instead of the user folder")
 	force := fs.Bool("force", false, "replace an existing image-generate folder that differs")
 	if err := fs.Parse(args); err != nil {
@@ -160,11 +160,11 @@ func parseSkillTargets(answer string) ([]apps.ID, error) {
 	}
 	ids, err := apps.ParseIndexed(answer, skillTargetRows(), imageskill.DefaultTargets())
 	if err != nil {
-		return nil, err
+		return nil, removedProgramError(err)
 	}
 	for _, id := range ids {
 		if !imageskill.Supported(id) {
-			return nil, fmt.Errorf("the image Skill installs only for codex, claude-code, claude-desktop, grok, gemini, opencode, pi, and workbuddy, not %q", id)
+			return nil, fmt.Errorf("the image Skill installs only for codex, claude-code, claude-desktop, grok, antigravity (agy), opencode, pi, and workbuddy, not %q", id)
 		}
 	}
 	return ids, nil
@@ -225,8 +225,8 @@ func skillTitle(id apps.ID) string {
 		return "OpenCode"
 	case apps.Pi:
 		return "Pi Coding CLI"
-	case apps.Gemini:
-		return "Gemini CLI"
+	case apps.Antigravity:
+		return "Antigravity CLI"
 	case apps.WorkBuddy:
 		return "WorkBuddy"
 	}
@@ -250,9 +250,9 @@ func skillTargetNote(id apps.ID) string {
 		return ui("OpenCode local Skill discovery. Session loading and permissions are unverified.", "OpenCode 本地 Skill 路径。会话加载与权限未验。")
 	case apps.Pi:
 		return ui("Pi local Skill discovery. Project Skills require trust. Session loading is unverified.", "Pi 本地 Skill 路径。项目 Skill 需要信任项目。会话加载未验。")
-	case apps.Gemini:
-		return ui("the gemini CLI (not the Gemini app); shares .agents/skills with Codex",
-			"gemini 命令行（不含 Gemini 应用）；和 Codex 共用 .agents/skills")
+	case apps.Antigravity:
+		return ui("the agy CLI (Antigravity CLI, successor of Gemini CLI). Skills folder: ~/.gemini/config/skills",
+			"agy 命令行（Antigravity CLI，Gemini CLI 的继任者）。Skill 目录：~/.gemini/config/skills")
 	case apps.WorkBuddy:
 		return ui("the WorkBuddy desktop app; installing is all it takes. Local loading is unverified. Skills folder: ~/.workbuddy/skills",
 			"WorkBuddy 桌面版；放进去即生效。本地加载未验。Skill 目录：~/.workbuddy/skills")
@@ -260,7 +260,7 @@ func skillTargetNote(id apps.ID) string {
 	return ""
 }
 
-// skillPlanTitles is the programs that read p.Dir, as "Codex, Gemini CLI".
+// skillPlanTitles is the programs that read p.Dir, as "Codex, Claude Code".
 func skillPlanTitles(p imageskill.Plan) string {
 	var names []string
 	for _, id := range p.Apps {
@@ -427,10 +427,10 @@ func skillReloadHints(ids []apps.ID) []string {
 			"Grok Build: open the extensions view with /skills in the grok TUI, or run grok inspect to list discovered Skills.",
 			"Grok Build：在 grok TUI 里用 /skills 打开扩展列表，或运行 grok inspect 查看发现的 Skill。"))
 	}
-	if apps.Contains(ids, apps.Gemini) {
+	if apps.Contains(ids, apps.Antigravity) {
 		lines = append(lines, ui(
-			"Gemini CLI: run /skills reload in a running session.",
-			"Gemini CLI：在已打开的会话里运行 /skills reload。"))
+			"Antigravity CLI: start a new agy session if the Skill does not show up.",
+			"Antigravity CLI：如果看不到这个 Skill，请新开一个 agy 会话。"))
 	}
 	if apps.Contains(ids, apps.OpenCode) {
 		lines = append(lines, ui("OpenCode: start a new local session and mention @image-generate. Skill permissions remain in opencode.json(c).", "OpenCode：新开本地会话并提及 @image-generate。Skill 权限仍由 opencode.json(c) 管理。"))
@@ -453,8 +453,8 @@ func cmdSkillMenu(stdout, stderr io.Writer, stdin io.Reader) (int, error) {
 			"非交互安装请用：deeprouter skill install [--apps claude-code,codex] [--project 目录] [--force]",
 		))
 		fmt.Fprintln(stderr, ui(
-			"--apps can also name claude-desktop, grok, gemini, opencode, pi, or workbuddy. Without --apps it installs for claude-code and codex.",
-			"--apps 还可以写 claude-desktop、grok、gemini、opencode、pi 或 workbuddy。不写 --apps 时装到 claude-code 和 codex。",
+			"--apps can also name claude-desktop, grok, antigravity (agy), opencode, pi, or workbuddy. Without --apps it installs for claude-code and codex.",
+			"--apps 还可以写 claude-desktop、grok、antigravity（别名 agy）、opencode、pi 或 workbuddy。不写 --apps 时装到 claude-code 和 codex。",
 		))
 		return 2, nil
 	}

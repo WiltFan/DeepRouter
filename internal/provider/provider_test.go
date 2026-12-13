@@ -81,7 +81,7 @@ func TestLinkMeshRoutes(t *testing.T) {
 		"claude-code":    "POST /v1/messages",
 		"claude-desktop": "POST /v1/messages",
 		"grok":           "POST /v1/chat/completions",
-		"gemini":         "POST /v1beta/models/{model}:generateContent",
+		"antigravity":    "POST /v1beta/models/{model}:generateContent",
 		"opencode":       "selected protocol",
 		"pi":             "selected protocol",
 	}
@@ -172,7 +172,7 @@ func TestOfficialPresetsMatchClientRoutes(t *testing.T) {
 	if gem.BaseURL != "https://generativelanguage.googleapis.com" {
 		t.Fatal(gem)
 	}
-	if got := Offered("gemini"); len(got) != 3 || got[0] != "gemini" || got[1] != "opencode" || got[2] != "pi" {
+	if got := Offered("gemini"); len(got) != 3 || got[0] != "antigravity" || got[1] != "opencode" || got[2] != "pi" {
 		t.Fatalf("gemini offered %v", got)
 	}
 	ep, err = gateway.ParseBase(gem.BaseURL)
@@ -222,7 +222,7 @@ func TestForClientsKeepsGatewaysAndFiltersOfficialPresets(t *testing.T) {
 	if strings.Join(claude, ",") != "deeprouter,wolfai,linkmesh,anthropic" {
 		t.Fatalf("claude %v", claude)
 	}
-	gemini := ids(ForClients([]apps.ID{apps.Gemini}))
+	gemini := ids(ForClients([]apps.ID{apps.Antigravity}))
 	if strings.Join(gemini, ",") != "deeprouter,wolfai,linkmesh,gemini" {
 		t.Fatalf("gemini %v", gemini)
 	}
@@ -238,7 +238,7 @@ func TestForClientsKeepsGatewaysAndFiltersOfficialPresets(t *testing.T) {
 	if strings.Join(mixed, ",") != strings.Join(gateways, ",") {
 		t.Fatalf("codex+claude %v", mixed)
 	}
-	all := ids(ForClients([]apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini}))
+	all := ids(ForClients([]apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Antigravity}))
 	if strings.Join(all, ",") != strings.Join(gateways, ",") {
 		t.Fatalf("all clients %v", all)
 	}

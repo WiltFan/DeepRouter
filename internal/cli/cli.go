@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zfg5118/deeprouter/internal/antigravity"
 	"github.com/zfg5118/deeprouter/internal/apply"
 	"github.com/zfg5118/deeprouter/internal/apps"
 	"github.com/zfg5118/deeprouter/internal/backup"
@@ -23,7 +24,6 @@ import (
 	"github.com/zfg5118/deeprouter/internal/clientconfig"
 	"github.com/zfg5118/deeprouter/internal/codex"
 	"github.com/zfg5118/deeprouter/internal/gateway"
-	"github.com/zfg5118/deeprouter/internal/gemini"
 	"github.com/zfg5118/deeprouter/internal/paths"
 	"github.com/zfg5118/deeprouter/internal/provider"
 	"github.com/zfg5118/deeprouter/internal/shellrc"
@@ -135,7 +135,7 @@ Usage:
 With no arguments, in a terminal, deeprouter starts the interactive
 setup. It asks which programs to configure, then which platform those
 programs can use. The program list is 1) Codex / ChatGPT, 2) Claude
-Code, 3) Claude Desktop, 4) Gemini CLI, 5) OpenCode, 6) Pi Coding CLI,
+Code, 3) Claude Desktop, 4) Antigravity CLI, 5) OpenCode, 6) Pi Coding CLI,
 7) Grok Build, and optional 8) Image Skill. Enter on the program list selects Codex / ChatGPT only. Commas, spaces, full-width commas,
 and ideographic commas all separate choices, as in 1,2. The platform
 list always includes DeepRouter, WolfAI, and LinkMesh. An official API
@@ -189,7 +189,7 @@ and model go to
 replace or need the program token. No other program config changes.
 Saving needs no network and checks nothing.
 Image, video, audio, embedding, and moderation models are left out of
-those lists. Gemini CLI uses the gateway's generateContent API.
+those lists. Antigravity CLI (agy) uses the gateway's generateContent API.
 
 Commands:
   setup       Write program configs (Codex only, unless --apps or --claude-only)
@@ -252,7 +252,7 @@ func loadEnv(stderr io.Writer, stdin io.Reader, stdout io.Writer) (env, error) {
 	if grokHome := strings.TrimSpace(os.Getenv("GROK_HOME")); grokHome != "" {
 		layout.GrokPath = filepath.Join(grokHome, "config.toml")
 	}
-	layout.GeminiPath = gemini.SettingsPath(home, os.Getenv("GEMINI_CLI_HOME"))
+	layout.AntigravityPath = antigravity.SettingsPath(home)
 	statePath := store.Path(layout.ConfigDir)
 	st, err := store.Load(statePath)
 	if err != nil {
@@ -361,18 +361,18 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	codexModel := fs.String("codex-model", "", "model id for Codex")
 	desktopModel := fs.String("claude-desktop-model", "", "model id for Claude Desktop")
 	grokModel := fs.String("grok-model", "", "model id for Grok Build")
-	geminiModel := fs.String("gemini-model", "", "model id for Gemini CLI")
+	antigravityModel := fs.String("antigravity-model", "", "model id for Antigravity CLI")
 	openCodeModel := fs.String("opencode-model", "", "model id for OpenCode")
 	piModel := fs.String("pi-model", "", "model id for Pi")
 	openCodeProtocol := fs.String("opencode-protocol", "", "protocol for OpenCode")
 	piProtocol := fs.String("pi-protocol", "", "protocol for Pi")
 	wire := fs.String("codex-wire-api", "", "Codex provider protocol: responses (chat is not supported by current Codex and is refused)")
-	appsFlag := fs.String("apps", "", "programs to configure: codex,claude-code,claude-desktop,gemini,opencode,pi,grok")
+	appsFlag := fs.String("apps", "", "programs to configure: codex,claude-code,claude-desktop,antigravity (alias agy),opencode,pi,grok")
 	claudeCodeKey := fs.String("claude-code-key", "", "API key for Claude Code; defaults to --api-key")
 	desktopKey := fs.String("claude-desktop-key", "", "API key for Claude Desktop; defaults to --api-key")
 	codexKey := fs.String("codex-key", "", "API key for Codex; defaults to --api-key")
 	grokKey := fs.String("grok-key", "", "API key for Grok Build; defaults to --api-key")
-	geminiKey := fs.String("gemini-key", "", "API key for Gemini CLI; defaults to --api-key")
+	antigravityKey := fs.String("antigravity-key", "", "API key for Antigravity CLI; defaults to --api-key")
 	openCodeKey := fs.String("opencode-key", "", "API key for OpenCode; defaults to --api-key")
 	piKey := fs.String("pi-key", "", "API key for Pi; defaults to --api-key")
 	claudeOnly := fs.Bool("claude-only", false, "configure Claude Code only")
@@ -381,6 +381,9 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	installCLIs := fs.Bool("install-clis", false, "install missing npm CLIs for the programs being configured")
 	shellFlag := fs.String("shell", "", "shell syntax: bash, zsh, fish, or powershell")
 	rcFile := fs.String("rc-file", "", "shell startup file to edit")
+	if err := removedFlagError(args); err != nil {
+		return 2, err
+	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0, nil
@@ -402,7 +405,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if appsExplicit {
 		var err error
 		if selection, err = apps.ParseSelection(*appsFlag, false); err != nil {
-			return 2, err
+			return 2, removedProgramError(err)
 		}
 	}
 	e, err := loadEnv(stderr, stdin, stdout)
@@ -415,14 +418,14 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		"codex-model":          *codexModel,
 		"claude-desktop-model": *desktopModel,
 		"grok-model":           *grokModel,
-		"gemini-model":         *geminiModel,
+		"antigravity-model":    *antigravityModel,
 		"opencode-model":       *openCodeModel,
 		"pi-model":             *piModel,
 	}); err != nil {
 		return 2, err
 	}
 	if strings.TrimSpace(*apiKey) == "" && !set["api-key"] {
-		for _, candidate := range []string{*claudeCodeKey, *desktopKey, *codexKey, *grokKey, *geminiKey, *openCodeKey, *piKey} {
+		for _, candidate := range []string{*claudeCodeKey, *desktopKey, *codexKey, *grokKey, *antigravityKey, *openCodeKey, *piKey} {
 			if strings.TrimSpace(candidate) != "" {
 				*apiKey = candidate
 				set["api-key"] = true
@@ -482,17 +485,17 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		desktopModelValue, clearDesktop, desktopExplicit = claude, clearClaude, true
 	}
 	grokModelValue, clearGrok, grokExplicit := takeModel(*grokModel, set["grok-model"])
-	geminiModelValue, clearGemini, geminiExplicit := takeModel(*geminiModel, set["gemini-model"])
+	antigravityModelValue, clearAntigravity, antigravityExplicit := takeModel(*antigravityModel, set["antigravity-model"])
 
 	// Match the wizard: the provider's default program, and do not edit the
 	// shell, unless a flag says otherwise. Gateways, OpenAI, and xAI default
 	// to Codex. Anthropic defaults to Claude Code. Google Gemini defaults to
-	// Gemini CLI.
+	// Antigravity CLI.
 	touchClaude := false
 	touchDesktop := false
 	touchCodex := false
 	touchGrok := false
-	touchGemini := false
+	touchAntigravity := false
 	touchShell := false
 	switch {
 	case *claudeOnly:
@@ -505,7 +508,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		touchDesktop = apps.Contains(selection, apps.ClaudeDesktop)
 		touchCodex = apps.Contains(selection, apps.Codex)
 		touchGrok = apps.Contains(selection, apps.Grok)
-		touchGemini = apps.Contains(selection, apps.Gemini)
+		touchAntigravity = apps.Contains(selection, apps.Antigravity)
 	default:
 		for _, id := range provider.DefaultPrograms(providerID) {
 			switch id {
@@ -517,8 +520,8 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 				touchCodex = true
 			case apps.Grok:
 				touchGrok = true
-			case apps.Gemini:
-				touchGemini = true
+			case apps.Antigravity:
+				touchAntigravity = true
 			}
 		}
 	}
@@ -538,8 +541,8 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if touchGrok {
 		touched = append(touched, apps.Grok)
 	}
-	if touchGemini {
-		touched = append(touched, apps.Gemini)
+	if touchAntigravity {
+		touched = append(touched, apps.Antigravity)
 	}
 	for _, id := range []apps.ID{apps.OpenCode, apps.Pi} {
 		if apps.Contains(selection, id) {
@@ -554,7 +557,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	touchDesktop = apps.Contains(touched, apps.ClaudeDesktop)
 	touchCodex = apps.Contains(touched, apps.Codex)
 	touchGrok = apps.Contains(touched, apps.Grok)
-	touchGemini = apps.Contains(touched, apps.Gemini)
+	touchAntigravity = apps.Contains(touched, apps.Antigravity)
 	// Omitted model flags leave the field unset so the client uses its own
 	// default. A probed id is not written back into the config.
 	// Codex is the exception: omitting the flag, or passing default, does
@@ -590,9 +593,9 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 			grokAuto = true
 		}
 	}
-	if touchGemini && !geminiExplicit {
-		geminiModelValue = ""
-		clearGemini = true
+	if touchAntigravity && !antigravityExplicit {
+		antigravityModelValue = ""
+		clearAntigravity = true
 	}
 	savedKey := ""
 	if provider.SameKeySource(existing.Provider, existing.BaseURL, providerID, baseURL) {
@@ -618,7 +621,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if err != nil {
 		return 2, err
 	}
-	geminiKeyValue, err := overrideKey(key, *geminiKey, set["gemini-key"])
+	antigravityKeyValue, err := overrideKey(key, *antigravityKey, set["antigravity-key"])
 	if err != nil {
 		return 2, err
 	}
@@ -642,19 +645,19 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	setCodex := codexModelValue != "" && !clearCodex
 	setDesktop := desktopModelValue != "" && !clearDesktop
 	setGrok := grokModelValue != "" && !clearGrok
-	setGemini := geminiModelValue != "" && !clearGemini
+	setAntigravity := antigravityModelValue != "" && !clearAntigravity
 	prof := store.Profile{
-		Name:         name,
-		Label:        labelValue,
-		BaseURL:      baseURL,
-		Provider:     providerID,
-		APIKey:       key,
-		ClaudeModel:  claude,
-		CodexModel:   codexModelValue,
-		DesktopModel: desktopModelValue,
-		GrokModel:    grokModelValue,
-		GeminiModel:  geminiModelValue,
-		WireAPI:      wireAPI,
+		Name:             name,
+		Label:            labelValue,
+		BaseURL:          baseURL,
+		Provider:         providerID,
+		APIKey:           key,
+		ClaudeModel:      claude,
+		CodexModel:       codexModelValue,
+		DesktopModel:     desktopModelValue,
+		GrokModel:        grokModelValue,
+		AntigravityModel: antigravityModelValue,
+		WireAPI:          wireAPI,
 	}
 	if claudeKey != key {
 		prof.ClaudeKey = claudeKey
@@ -668,8 +671,8 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if grokKeyValue != key {
 		prof.GrokKey = grokKeyValue
 	}
-	if geminiKeyValue != key {
-		prof.GeminiKey = geminiKeyValue
+	if antigravityKeyValue != key {
+		prof.AntigravityKey = antigravityKeyValue
 	}
 	if set["opencode-model"] {
 		prof.OpenCodeModel = strings.TrimSpace(*openCodeModel)
@@ -694,30 +697,30 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		prof.PiKey = piKeyValue
 	}
 	req := apply.Request{
-		TouchClaude:       touchClaude,
-		TouchDesktop:      touchDesktop,
-		TouchCodex:        touchCodex,
-		TouchGrok:         touchGrok,
-		TouchGemini:       touchGemini,
-		TouchOpenCode:     apps.Contains(touched, apps.OpenCode),
-		TouchPi:           apps.Contains(touched, apps.Pi),
-		TouchShell:        touchShell,
-		AppsExplicit:      appsExplicit,
-		SetClaudeModel:    setClaude,
-		SetDesktopModel:   setDesktop,
-		SetCodexModel:     setCodex,
-		SetGrokModel:      setGrok,
-		SetGeminiModel:    setGemini,
-		ClearClaudeModel:  clearClaude,
-		ClearDesktopModel: clearDesktop,
-		ClearCodexModel:   clearCodex,
-		ClearGrokModel:    clearGrok,
-		ClearGeminiModel:  clearGemini,
-		ClaudeKey:         claudeKey,
-		DesktopKey:        desktopKeyValue,
-		CodexKey:          codexKeyValue,
-		GrokKey:           grokKeyValue,
-		GeminiKey:         geminiKeyValue,
+		TouchClaude:           touchClaude,
+		TouchDesktop:          touchDesktop,
+		TouchCodex:            touchCodex,
+		TouchGrok:             touchGrok,
+		TouchAntigravity:      touchAntigravity,
+		TouchOpenCode:         apps.Contains(touched, apps.OpenCode),
+		TouchPi:               apps.Contains(touched, apps.Pi),
+		TouchShell:            touchShell,
+		AppsExplicit:          appsExplicit,
+		SetClaudeModel:        setClaude,
+		SetDesktopModel:       setDesktop,
+		SetCodexModel:         setCodex,
+		SetGrokModel:          setGrok,
+		SetAntigravityModel:   setAntigravity,
+		ClearClaudeModel:      clearClaude,
+		ClearDesktopModel:     clearDesktop,
+		ClearCodexModel:       clearCodex,
+		ClearGrokModel:        clearGrok,
+		ClearAntigravityModel: clearAntigravity,
+		ClaudeKey:             claudeKey,
+		DesktopKey:            desktopKeyValue,
+		CodexKey:              codexKeyValue,
+		GrokKey:               grokKeyValue,
+		AntigravityKey:        antigravityKeyValue,
 	}
 	if err := e.prepareClients(&req, prof); err != nil {
 		return 2, err
@@ -740,7 +743,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		return 1, err
 	}
 	guard.settle()
-	printSetup(e, prof, report, touchClaude, touchCodex, touchShell || touchGemini, true)
+	printSetup(e, prof, report, touchClaude, touchCodex, touchShell || touchAntigravity, true)
 	var installErr error
 	if *installCLIs {
 		installErr = installMissingCLIs(e, false, nil, true, selectedProgramIDs(req))
@@ -795,8 +798,8 @@ func writeChecks(prof store.Profile, req apply.Request) []setupCheck {
 	if req.TouchGrok {
 		checks = append(checks, setupCheck{family: "grok", key: prof.KeyFor(string(apps.Grok)), model: model(prof.GrokModel, req.SetGrokModel, req.ClearGrokModel)})
 	}
-	if req.TouchGemini {
-		checks = append(checks, setupCheck{family: "gemini", key: prof.KeyFor(string(apps.Gemini)), model: model(prof.GeminiModel, req.SetGeminiModel, req.ClearGeminiModel)})
+	if req.TouchAntigravity {
+		checks = append(checks, setupCheck{family: "gemini", key: prof.KeyFor(string(apps.Antigravity)), model: model(prof.AntigravityModel, req.SetAntigravityModel, req.ClearAntigravityModel)})
 	}
 	if req.TouchOpenCode {
 		checks = append(checks, setupCheck{family: req.OpenCodeProtocol, key: req.OpenCodeKey, model: req.OpenCodeModel})
@@ -1003,19 +1006,19 @@ func probeTarget(t target, timeout time.Duration) (gateway.Endpoints, gateway.Re
 		CodexModel:   t.codexModel,
 		DesktopModel: t.desktopModel,
 		GrokModel:    t.grokModel,
-		GeminiModel:  t.geminiModel,
+		GeminiModel:  t.antigravityModel,
 		CodexKey:     t.codexKey,
 		ClaudeKey:    t.claudeKey,
 		DesktopKey:   t.desktopKey,
 		GrokKey:      t.grokKey,
-		GeminiKey:    t.geminiKey,
+		GeminiKey:    t.antigravityKey,
 		Scoped:       t.scoped,
 		ProbeModels:  t.probeModels,
 		ProbeChat:    t.probeChat,
 		ProbeGrok:    t.probeGrok,
 		ProbeClaude:  t.probeClaude,
 		ProbeDesktop: t.probeDesktop,
-		ProbeGemini:  t.probeGemini,
+		ProbeGemini:  t.probeAntigravity,
 		ChatClients:  t.chatClients,
 		CodexWire:    t.codexWire,
 		Timeout:      timeout,
@@ -1077,8 +1080,8 @@ func selectedProgramIDs(req apply.Request) []apps.ID {
 	if req.TouchGrok {
 		ids = append(ids, apps.Grok)
 	}
-	if req.TouchGemini {
-		ids = append(ids, apps.Gemini)
+	if req.TouchAntigravity {
+		ids = append(ids, apps.Antigravity)
 	}
 	if req.TouchOpenCode {
 		ids = append(ids, apps.OpenCode)
@@ -1103,8 +1106,8 @@ func configuredSummary(claude, codex bool, report apply.Report) string {
 	if report.GrokPath != "" {
 		names = append(names, "Grok Build")
 	}
-	if report.GeminiPath != "" {
-		names = append(names, "Gemini CLI")
+	if report.AntigravityPath != "" {
+		names = append(names, "Antigravity CLI")
 	}
 	if report.OpenCodePath != "" {
 		names = append(names, "OpenCode")
@@ -1129,8 +1132,8 @@ func touchedIDs(claude, codex bool, report apply.Report) []apps.ID {
 	if report.GrokPath != "" {
 		ids = append(ids, apps.Grok)
 	}
-	if report.GeminiPath != "" {
-		ids = append(ids, apps.Gemini)
+	if report.AntigravityPath != "" {
+		ids = append(ids, apps.Antigravity)
 	}
 	if report.OpenCodePath != "" {
 		ids = append(ids, apps.OpenCode)
@@ -1145,7 +1148,7 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	req.ClaudePath = e.layout.ClaudePath
 	req.CodexPath = e.layout.CodexPath
 	req.GrokPath = e.layout.GrokPath
-	req.GeminiPath = e.layout.GeminiPath
+	req.AntigravityPath = e.layout.AntigravityPath
 	req.RCFile = e.layout.RCFile
 	req.Shell = e.layout.Shell
 	prof.Provider = provider.NormalizeID(prof.Provider)
@@ -1157,7 +1160,7 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	req.CodexModel = prof.CodexModel
 	req.DesktopModel = prof.DesktopModel
 	req.GrokModel = prof.GrokModel
-	req.GeminiModel = prof.GeminiModel
+	req.AntigravityModel = prof.AntigravityModel
 	req.WireAPI = prof.WireAPI
 	req.DesktopDir = e.layout.DesktopLibrary
 	req.Backups = e.backups()
@@ -1177,8 +1180,8 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	if prof.GrokKey != "" {
 		req.GrokKey = prof.GrokKey
 	}
-	if prof.GeminiKey != "" {
-		req.GeminiKey = prof.GeminiKey
+	if prof.AntigravityKey != "" {
+		req.AntigravityKey = prof.AntigravityKey
 	}
 	report, err := apply.Apply(req)
 	if err != nil {
@@ -1191,14 +1194,14 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	e.state.Apply.Desktop = req.TouchDesktop || (!req.AppsExplicit && req.TouchClaude)
 	e.state.Apply.Codex = req.TouchCodex
 	e.state.Apply.Grok = req.TouchGrok
-	e.state.Apply.Gemini = req.TouchGemini
+	e.state.Apply.Antigravity = req.TouchAntigravity
 	e.state.Apply.OpenCode = req.TouchOpenCode
 	e.state.Apply.Pi = req.TouchPi
 	e.state.Apply.Shell = req.TouchShell
 	e.state.Apply.ClaudePath = e.layout.ClaudePath
 	e.state.Apply.CodexPath = e.layout.CodexPath
 	e.state.Apply.GrokPath = e.layout.GrokPath
-	e.state.Apply.GeminiPath = e.layout.GeminiPath
+	e.state.Apply.AntigravityPath = e.layout.AntigravityPath
 	if e.userEnv {
 		e.state.Apply.ShellKind = "userenv"
 		e.state.Apply.RCFile = ""
@@ -1259,8 +1262,8 @@ func printSetup(e env, prof store.Profile, report apply.Report, claude, codex, s
 	if report.GrokPath != "" {
 		row("Grok Build", "Grok Build", e.show(report.GrokPath), &prof.GrokModel)
 	}
-	if report.GeminiPath != "" {
-		row("Gemini CLI", "Gemini CLI", e.show(report.GeminiPath), &prof.GeminiModel)
+	if report.AntigravityPath != "" {
+		row("Antigravity CLI", "Antigravity CLI", e.show(report.AntigravityPath), &prof.AntigravityModel)
 	}
 	if report.OpenCodePath != "" {
 		row("OpenCode", "OpenCode", e.show(report.OpenCodePath), &prof.OpenCodeModel)
@@ -1307,10 +1310,10 @@ func printSetup(e env, prof store.Profile, report apply.Report, claude, codex, s
 	if report.GrokPath != "" {
 		fmt.Fprintln(&notes, ui("Start a new Grok Build session so it reads config.toml.", "新开一个 Grok Build 会话，以便读取 config.toml。"))
 	}
-	if report.GeminiPath != "" {
+	if report.AntigravityPath != "" {
 		fmt.Fprintln(&notes, ui(
-			"Open a new terminal, then run gemini. It reads GEMINI_API_KEY and GOOGLE_GEMINI_BASE_URL from the environment.",
-			"打开一个新终端，然后运行 gemini。它从环境变量读取 GEMINI_API_KEY 和 GOOGLE_GEMINI_BASE_URL。",
+			"Open a new terminal, then run agy. It reads GEMINI_API_KEY and GOOGLE_GEMINI_BASE_URL from the environment.",
+			"打开一个新终端，然后运行 agy。它从环境变量读取 GEMINI_API_KEY 和 GOOGLE_GEMINI_BASE_URL。",
 		))
 	}
 	if notes.Len() > 0 {
@@ -1448,6 +1451,29 @@ func cmdModels(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 	return 0, nil
 }
 
+// removedFlagError reports --gemini-model and --gemini-key, which belonged to
+// the removed Gemini CLI host, instead of the generic unknown-flag error.
+func removedFlagError(args []string) error {
+	for _, arg := range args {
+		if arg == "--" {
+			return nil
+		}
+		name := strings.TrimLeft(arg, "-")
+		if name == arg {
+			continue
+		}
+		name, _, _ = strings.Cut(name, "=")
+		if name == "gemini-model" || name == "gemini-key" {
+			repl := "--antigravity-" + strings.TrimPrefix(name, "gemini-")
+			return fmt.Errorf("%s", ui(
+				fmt.Sprintf("--%s was removed: Gemini CLI is replaced by Antigravity CLI. Use %s instead.", name, repl),
+				fmt.Sprintf("--%s 已移除：Gemini CLI 已由 Antigravity CLI 取代，请改用 %s。", name, repl),
+			))
+		}
+	}
+	return nil
+}
+
 func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, error) {
 	fs := newFlagSet("switch", stderr, switchHelp, switchHelpZH)
 	profile := fs.String("profile", "", "profile name to activate")
@@ -1455,12 +1481,15 @@ func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 	desktopModel := fs.String("claude-desktop-model", "", "Claude Desktop model id")
 	codexModel := fs.String("codex-model", "", "Codex model id")
 	grokModel := fs.String("grok-model", "", "Grok Build model id")
-	geminiModel := fs.String("gemini-model", "", "Gemini CLI model id")
+	antigravityModel := fs.String("antigravity-model", "", "Antigravity CLI model id")
 	openCodeModel := fs.String("opencode-model", "", "OpenCode model id")
 	piModel := fs.String("pi-model", "", "Pi model id")
 	openCodeProtocol := fs.String("opencode-protocol", "", "protocol for OpenCode")
 	piProtocol := fs.String("pi-protocol", "", "protocol for Pi")
 	wire := fs.String("codex-wire-api", "", "Codex provider protocol: responses (chat is not supported by current Codex and is refused)")
+	if err := removedFlagError(args); err != nil {
+		return 2, err
+	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0, nil
@@ -1477,7 +1506,7 @@ func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 		"codex-model":          *codexModel,
 		"claude-desktop-model": *desktopModel,
 		"grok-model":           *grokModel,
-		"gemini-model":         *geminiModel,
+		"antigravity-model":    *antigravityModel,
 		"opencode-model":       *openCodeModel,
 		"pi-model":             *piModel,
 	}); err != nil {
@@ -1491,7 +1520,7 @@ func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 	if set["profile"] {
 		name = *profile
 	}
-	clearClaude, clearDesktop, clearCodex, clearGrok, clearGemini := false, false, false, false, false
+	clearClaude, clearDesktop, clearCodex, clearGrok, clearAntigravity := false, false, false, false, false
 	if name == "" {
 		return 2, fmt.Errorf("no active profile. Run deeprouter setup first")
 	}
@@ -1520,8 +1549,8 @@ func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 			))
 		}
 	}
-	if set["gemini-model"] {
-		prof.GeminiModel, clearGemini, _ = takeModel(*geminiModel, true)
+	if set["antigravity-model"] {
+		prof.AntigravityModel, clearAntigravity, _ = takeModel(*antigravityModel, true)
 	}
 	if set["opencode-model"] {
 		prof.OpenCodeModel = strings.TrimSpace(*openCodeModel)
@@ -1542,7 +1571,7 @@ func cmdSwitch(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, e
 	if prof.WireAPI == "" {
 		prof.WireAPI = "responses"
 	}
-	return e.applyProfile(prof, true, modelClears{clearClaude, clearDesktop, clearCodex, clearGrok, clearGemini})
+	return e.applyProfile(prof, true, modelClears{clearClaude, clearDesktop, clearCodex, clearGrok, clearAntigravity})
 }
 
 func cmdProfile(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, error) {
@@ -1796,11 +1825,11 @@ func cmdProfileRemove(args []string, stdout, stderr io.Writer, stdin io.Reader) 
 }
 
 type modelClears struct {
-	clearClaude  bool
-	clearDesktop bool
-	clearCodex   bool
-	clearGrok    bool
-	clearGemini  bool
+	clearClaude      bool
+	clearDesktop     bool
+	clearCodex       bool
+	clearGrok        bool
+	clearAntigravity bool
 }
 
 func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelClears) (int, error) {
@@ -1818,8 +1847,8 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	touchShell := e.state.Apply.Shell
 	touchDesktop := e.state.Apply.Desktop
 	touchGrok := e.state.Apply.Grok
-	touchGemini := e.state.Apply.Gemini
-	if !touchClaude && !touchCodex && !touchShell && !touchDesktop && !touchGrok && !touchGemini && !e.state.Apply.OpenCode && !e.state.Apply.Pi {
+	touchAntigravity := e.state.Apply.Antigravity
+	if !touchClaude && !touchCodex && !touchShell && !touchDesktop && !touchGrok && !touchAntigravity && !e.state.Apply.OpenCode && !e.state.Apply.Pi {
 		if requirePrior {
 			// Nothing was set up yet: write what setup writes by default.
 			touchCodex = true
@@ -1828,7 +1857,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	if !e.state.Apply.Selective {
 		touchDesktop = touchClaude
 		touchGrok = false
-		touchGemini = false
+		touchAntigravity = false
 	}
 	claudePath := e.layout.ClaudePath
 	codexPath := e.layout.CodexPath
@@ -1850,53 +1879,53 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	if e.state.Apply.GrokPath != "" {
 		grokPath = e.state.Apply.GrokPath
 	}
-	geminiPath := e.layout.GeminiPath
-	if e.state.Apply.GeminiPath != "" {
-		geminiPath = e.state.Apply.GeminiPath
+	antigravityPath := e.layout.AntigravityPath
+	if e.state.Apply.AntigravityPath != "" {
+		antigravityPath = e.state.Apply.AntigravityPath
 	}
 	req := apply.Request{
-		ClaudePath:        claudePath,
-		CodexPath:         codexPath,
-		GrokPath:          grokPath,
-		GeminiPath:        geminiPath,
-		RCFile:            rc,
-		Shell:             shell,
-		BaseURL:           prof.BaseURL,
-		APIKey:            prof.APIKey,
-		Label:             prof.Label,
-		ProviderID:        provider.NormalizeID(prof.Provider),
-		ClaudeModel:       prof.ClaudeModel,
-		CodexModel:        prof.CodexModel,
-		DesktopModel:      prof.DesktopModel,
-		GrokModel:         prof.GrokModel,
-		GeminiModel:       prof.GeminiModel,
-		WireAPI:           prof.WireAPI,
-		ClaudeKey:         prof.ClaudeKey,
-		DesktopKey:        prof.DesktopKey,
-		CodexKey:          prof.CodexKey,
-		GrokKey:           prof.GrokKey,
-		GeminiKey:         prof.GeminiKey,
-		TouchClaude:       touchClaude,
-		TouchDesktop:      touchDesktop,
-		TouchCodex:        touchCodex,
-		TouchGrok:         touchGrok,
-		TouchGemini:       touchGemini,
-		TouchOpenCode:     e.state.Apply.OpenCode,
-		TouchPi:           e.state.Apply.Pi,
-		TouchShell:        touchShell,
-		AppsExplicit:      e.state.Apply.Selective,
-		SetClaudeModel:    prof.ClaudeModel != "" && !clears.clearClaude,
-		SetDesktopModel:   prof.DesktopModel != "" && !clears.clearDesktop,
-		SetCodexModel:     prof.CodexModel != "" && !clears.clearCodex,
-		SetGrokModel:      prof.GrokModel != "" && !clears.clearGrok,
-		SetGeminiModel:    prof.GeminiModel != "" && !clears.clearGemini,
-		ClearClaudeModel:  clears.clearClaude,
-		ClearDesktopModel: clears.clearDesktop,
-		ClearCodexModel:   clears.clearCodex,
-		ClearGrokModel:    clears.clearGrok,
-		ClearGeminiModel:  clears.clearGemini,
-		DesktopDir:        e.layout.DesktopLibrary,
-		Backups:           e.backups(),
+		ClaudePath:            claudePath,
+		CodexPath:             codexPath,
+		GrokPath:              grokPath,
+		AntigravityPath:       antigravityPath,
+		RCFile:                rc,
+		Shell:                 shell,
+		BaseURL:               prof.BaseURL,
+		APIKey:                prof.APIKey,
+		Label:                 prof.Label,
+		ProviderID:            provider.NormalizeID(prof.Provider),
+		ClaudeModel:           prof.ClaudeModel,
+		CodexModel:            prof.CodexModel,
+		DesktopModel:          prof.DesktopModel,
+		GrokModel:             prof.GrokModel,
+		AntigravityModel:      prof.AntigravityModel,
+		WireAPI:               prof.WireAPI,
+		ClaudeKey:             prof.ClaudeKey,
+		DesktopKey:            prof.DesktopKey,
+		CodexKey:              prof.CodexKey,
+		GrokKey:               prof.GrokKey,
+		AntigravityKey:        prof.AntigravityKey,
+		TouchClaude:           touchClaude,
+		TouchDesktop:          touchDesktop,
+		TouchCodex:            touchCodex,
+		TouchGrok:             touchGrok,
+		TouchAntigravity:      touchAntigravity,
+		TouchOpenCode:         e.state.Apply.OpenCode,
+		TouchPi:               e.state.Apply.Pi,
+		TouchShell:            touchShell,
+		AppsExplicit:          e.state.Apply.Selective,
+		SetClaudeModel:        prof.ClaudeModel != "" && !clears.clearClaude,
+		SetDesktopModel:       prof.DesktopModel != "" && !clears.clearDesktop,
+		SetCodexModel:         prof.CodexModel != "" && !clears.clearCodex,
+		SetGrokModel:          prof.GrokModel != "" && !clears.clearGrok,
+		SetAntigravityModel:   prof.AntigravityModel != "" && !clears.clearAntigravity,
+		ClearClaudeModel:      clears.clearClaude,
+		ClearDesktopModel:     clears.clearDesktop,
+		ClearCodexModel:       clears.clearCodex,
+		ClearGrokModel:        clears.clearGrok,
+		ClearAntigravityModel: clears.clearAntigravity,
+		DesktopDir:            e.layout.DesktopLibrary,
+		Backups:               e.backups(),
 	}
 	if err := e.prepareClients(&req, prof); err != nil {
 		return 2, err
@@ -1912,7 +1941,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	e.layout.ClaudePath = claudePath
 	e.layout.CodexPath = codexPath
 	e.layout.GrokPath = grokPath
-	e.layout.GeminiPath = geminiPath
+	e.layout.AntigravityPath = antigravityPath
 	e.layout.RCFile = rc
 	e.layout.Shell = shell
 	guard := e.guardInterrupts()
@@ -1936,12 +1965,12 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 		e.state.Apply.Desktop = touchDesktop
 		e.state.Apply.Codex = touchCodex
 		e.state.Apply.Grok = touchGrok
-		e.state.Apply.Gemini = touchGemini
+		e.state.Apply.Antigravity = touchAntigravity
 		e.state.Apply.Shell = touchShell
 		e.state.Apply.ClaudePath = claudePath
 		e.state.Apply.CodexPath = codexPath
 		e.state.Apply.GrokPath = grokPath
-		e.state.Apply.GeminiPath = geminiPath
+		e.state.Apply.AntigravityPath = antigravityPath
 		e.state.Apply.RCFile = rc
 		e.state.Apply.ShellKind = shell
 		return store.Save(e.stateP, e.state)
@@ -1951,7 +1980,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 		return 1, err
 	}
 	guard.settle()
-	printSetup(e, prof, report, touchClaude, touchCodex, touchShell || touchGemini, true)
+	printSetup(e, prof, report, touchClaude, touchCodex, touchShell || touchAntigravity, true)
 	printCheckHint(e.stdout)
 	return 0, nil
 }
@@ -2029,37 +2058,37 @@ func cmdStatus(args []string, stdout, stderr io.Writer) (int, error) {
 	shellWired, shellShown := e.shellStatus(rc)
 	grokText := readText(e.layout.GrokPath)
 	grokWired := strings.Contains(grokText, ep.OpenAIBase) && grokManaged(grokText)
-	geminiPath := e.layout.GeminiPath
-	if e.state.Apply.GeminiPath != "" {
-		geminiPath = e.state.Apply.GeminiPath
+	antigravityPath := e.layout.AntigravityPath
+	if e.state.Apply.AntigravityPath != "" {
+		antigravityPath = e.state.Apply.AntigravityPath
 	}
-	geminiText := readText(geminiPath)
-	geminiWired := strings.Contains(geminiText, gemini.SelectedAuth)
+	antigravityText := readText(antigravityPath)
+	antigravityWired := antigravity.Wired([]byte(antigravityText))
 	desktopPath, desktopWired := claudedesktop.Applied(e.layout.DesktopLibrary, ep.AnthropicBase)
 	if *asJSON {
 		payload := map[string]any{
-			"profile":       prof.Name,
-			"label":         prof.Label,
-			"base_url":      ep.AnthropicBase,
-			"openai_base":   ep.OpenAIBase,
-			"key":           textutil.Mask(prof.APIKey),
-			"claude_model":  prof.ClaudeModel,
-			"codex_model":   prof.CodexModel,
-			"wire_api":      prof.WireAPI,
-			"claude_path":   claudePath,
-			"codex_path":    codexPath,
-			"rc_file":       shellShown,
-			"desktop_path":  desktopPath,
-			"grok_path":     e.layout.GrokPath,
-			"gemini_path":   geminiPath,
-			"gemini_model":  prof.GeminiModel,
-			"claude_wired":  strings.Contains(claudeText, ep.AnthropicBase),
-			"codex_wired":   codexWired(codexText),
-			"shell_wired":   shellWired,
-			"desktop_wired": desktopWired,
-			"grok_wired":    grokWired,
-			"gemini_wired":  geminiWired,
-			"clis":          cliStatusPayload(),
+			"profile":           prof.Name,
+			"label":             prof.Label,
+			"base_url":          ep.AnthropicBase,
+			"openai_base":       ep.OpenAIBase,
+			"key":               textutil.Mask(prof.APIKey),
+			"claude_model":      prof.ClaudeModel,
+			"codex_model":       prof.CodexModel,
+			"wire_api":          prof.WireAPI,
+			"claude_path":       claudePath,
+			"codex_path":        codexPath,
+			"rc_file":           shellShown,
+			"desktop_path":      desktopPath,
+			"grok_path":         e.layout.GrokPath,
+			"antigravity_path":  antigravityPath,
+			"antigravity_model": prof.AntigravityModel,
+			"claude_wired":      strings.Contains(claudeText, ep.AnthropicBase),
+			"codex_wired":       codexWired(codexText),
+			"shell_wired":       shellWired,
+			"desktop_wired":     desktopWired,
+			"grok_wired":        grokWired,
+			"gemini_wired":      antigravityWired,
+			"clis":              cliStatusPayload(),
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -2086,9 +2115,9 @@ func cmdStatus(args []string, stdout, stderr io.Writer) (int, error) {
 		fmt.Fprintf(stdout, "  已接入网关     %s\n", yesNo(desktopWired))
 		fmt.Fprintf(stdout, "Grok Build       %s\n", e.show(e.layout.GrokPath))
 		fmt.Fprintf(stdout, "  已接入网关     %s\n", yesNo(grokWired))
-		fmt.Fprintf(stdout, "Gemini CLI       %s\n", e.show(geminiPath))
-		fmt.Fprintf(stdout, "  模型           %s\n", model(prof.GeminiModel))
-		fmt.Fprintf(stdout, "  令牌认证       %s\n", yesNo(geminiWired))
+		fmt.Fprintf(stdout, "Antigravity CLI  %s\n", e.show(antigravityPath))
+		fmt.Fprintf(stdout, "  模型           %s\n", model(prof.AntigravityModel))
+		fmt.Fprintf(stdout, "  令牌认证       %s\n", yesNo(antigravityWired))
 		shellLabel := "Shell 启动文件"
 		if e.userEnv {
 			shellLabel = "用户环境变量"
@@ -2115,9 +2144,9 @@ func cmdStatus(args []string, stdout, stderr io.Writer) (int, error) {
 	fmt.Fprintf(stdout, "  gateway        %s\n", yesNo(desktopWired))
 	fmt.Fprintf(stdout, "Grok Build       %s\n", e.show(e.layout.GrokPath))
 	fmt.Fprintf(stdout, "  provider       %s\n", yesNo(grokWired))
-	fmt.Fprintf(stdout, "Gemini CLI       %s\n", e.show(geminiPath))
-	fmt.Fprintf(stdout, "  model          %s\n", emptyAs(prof.GeminiModel, "client default"))
-	fmt.Fprintf(stdout, "  api key        %s\n", yesNo(geminiWired))
+	fmt.Fprintf(stdout, "Antigravity CLI  %s\n", e.show(antigravityPath))
+	fmt.Fprintf(stdout, "  model          %s\n", emptyAs(prof.AntigravityModel, "client default"))
+	fmt.Fprintf(stdout, "  api key        %s\n", yesNo(antigravityWired))
 	shellLabel := "Shell"
 	if e.userEnv {
 		shellLabel = "User environment"
@@ -2221,30 +2250,30 @@ func cmdUninstall(args []string, stdout, stderr io.Writer) (int, error) {
 }
 
 type target struct {
-	name         string
-	label        string
-	baseURL      string
-	key          string
-	claudeModel  string
-	codexModel   string
-	desktopModel string
-	grokModel    string
-	geminiModel  string
-	claudeKey    string
-	codexKey     string
-	desktopKey   string
-	grokKey      string
-	geminiKey    string
-	scoped       bool
-	probeModels  bool
-	probeChat    bool
-	probeGrok    bool
-	probeClaude  bool
-	probeDesktop bool
-	probeGemini  bool
-	chatClients  []gateway.ChatClient
-	codexWire    string
-	familyHints  map[string]gateway.FamilyHint
+	name             string
+	label            string
+	baseURL          string
+	key              string
+	claudeModel      string
+	codexModel       string
+	desktopModel     string
+	grokModel        string
+	antigravityModel string
+	claudeKey        string
+	codexKey         string
+	desktopKey       string
+	grokKey          string
+	antigravityKey   string
+	scoped           bool
+	probeModels      bool
+	probeChat        bool
+	probeGrok        bool
+	probeClaude      bool
+	probeDesktop     bool
+	probeAntigravity bool
+	chatClients      []gateway.ChatClient
+	codexWire        string
+	familyHints      map[string]gateway.FamilyHint
 }
 
 func (e env) resolveTarget(set map[string]bool, profile, base, apiKey string, keyStdin bool, claudeModel, codexModel string, allowPrompt bool) (target, error) {
@@ -2282,35 +2311,35 @@ func (e env) resolveTarget(set map[string]bool, profile, base, apiKey string, ke
 	if !ok {
 		outName = ""
 	}
-	scoped, probeModels, probeChat, probeGrok, probeClaude, probeDesktop, probeGemini := scopeFromApply(e.state.Apply)
+	scoped, probeModels, probeChat, probeGrok, probeClaude, probeDesktop, probeAntigravity := scopeFromApply(e.state.Apply)
 	chatClients, err := chatClientChecks(prof, e.state.Apply.OpenCode, e.state.Apply.Pi)
 	if err != nil {
 		return target{}, err
 	}
 	return target{
-		name:         outName,
-		label:        label,
-		baseURL:      baseURL,
-		key:          key,
-		claudeModel:  claudeModel,
-		codexModel:   codexModel,
-		desktopModel: prof.DesktopModel,
-		grokModel:    prof.GrokModel,
-		geminiModel:  prof.GeminiModel,
-		claudeKey:    prof.ClaudeKey,
-		codexKey:     prof.CodexKey,
-		desktopKey:   prof.DesktopKey,
-		grokKey:      prof.GrokKey,
-		geminiKey:    prof.GeminiKey,
-		scoped:       scoped || len(chatClients) > 0,
-		chatClients:  chatClients,
-		probeModels:  probeModels,
-		probeChat:    probeChat,
-		probeGrok:    probeGrok,
-		probeClaude:  probeClaude,
-		probeDesktop: probeDesktop,
-		probeGemini:  probeGemini,
-		codexWire:    prof.WireAPI,
+		name:             outName,
+		label:            label,
+		baseURL:          baseURL,
+		key:              key,
+		claudeModel:      claudeModel,
+		codexModel:       codexModel,
+		desktopModel:     prof.DesktopModel,
+		grokModel:        prof.GrokModel,
+		antigravityModel: prof.AntigravityModel,
+		claudeKey:        prof.ClaudeKey,
+		codexKey:         prof.CodexKey,
+		desktopKey:       prof.DesktopKey,
+		grokKey:          prof.GrokKey,
+		antigravityKey:   prof.AntigravityKey,
+		scoped:           scoped || len(chatClients) > 0,
+		chatClients:      chatClients,
+		probeModels:      probeModels,
+		probeChat:        probeChat,
+		probeGrok:        probeGrok,
+		probeClaude:      probeClaude,
+		probeDesktop:     probeDesktop,
+		probeAntigravity: probeAntigravity,
+		codexWire:        prof.WireAPI,
 	}, nil
 }
 
@@ -2318,11 +2347,11 @@ func (e env) resolveTarget(set map[string]bool, profile, base, apiKey string, ke
 // A profile with no saved programs keeps the historical models, chat, and
 // messages checks. Otherwise only the configured programs are tested.
 func scopeFromApply(a store.Apply) (scoped, models, chat, grok, claude, desktop, gemini bool) {
-	configured := a.Claude || a.Desktop || a.Codex || a.Grok || a.Gemini
+	configured := a.Claude || a.Desktop || a.Codex || a.Grok || a.Antigravity
 	if !configured {
 		return false, false, false, false, false, false, false
 	}
-	return true, a.Codex, a.Codex, a.Grok, a.Claude, a.Desktop, a.Gemini
+	return true, a.Codex, a.Codex, a.Grok, a.Claude, a.Desktop, a.Antigravity
 }
 
 func resolveKey(flagKey string, keyStdin, flagSet bool, stdin io.Reader, stderr io.Writer, existing string, allowPrompt bool, providerID, baseURL string) (string, error) {
@@ -2439,7 +2468,7 @@ func formatBackupTime(at string, loc *time.Location) string {
 // validateModelFlags checks each model flag that was passed, in a fixed
 // order, before anything is read from the gateway or written.
 func validateModelFlags(set map[string]bool, values map[string]string) error {
-	for _, name := range []string{"claude-model", "claude-desktop-model", "codex-model", "grok-model", "gemini-model", "opencode-model", "pi-model"} {
+	for _, name := range []string{"claude-model", "claude-desktop-model", "codex-model", "grok-model", "antigravity-model", "opencode-model", "pi-model"} {
 		raw, ok := values[name]
 		if !ok {
 			continue
@@ -2796,7 +2825,7 @@ const setupHelp = `Usage: deeprouter setup [flags]
 
 Write one gateway profile. With no --apps flag this writes the provider's
 default program: Codex / ChatGPT, except Anthropic/Claude (Claude Code and
-Claude Desktop) and Google Gemini (Gemini CLI). --claude-only writes Claude
+Claude Desktop) and Google Gemini (Antigravity CLI). --claude-only writes Claude
 Code and Claude Desktop. Running setup again updates the same files in place.
 A rejected token or a model that does not answer a test request exits without
 writing. A program without a model flag gets no model field, so the client
@@ -2831,9 +2860,10 @@ Flags:
                          still writes nothing and exits 1.
   --profile NAME         Profile name (default: active profile, or "default")
   --label TEXT           Label stored with the profile
-  --apps LIST            codex, claude-code, claude-desktop, gemini, opencode, pi, grok.
+  --apps LIST            codex, claude-code, claude-desktop, antigravity (alias agy),
+                         opencode, pi, grok.
                          Only those programs are written. Without --apps, setup
-                         writes the provider's default program. Only Gemini CLI's variables
+                         writes the provider's default program. Only Antigravity CLI's variables
                          go to the shell startup file.
   --claude-model ID      ANTHROPIC_MODEL for Claude Code.
                          "default" removes it and uses the app default.
@@ -2845,8 +2875,9 @@ Flags:
                          flag to write the newest model that answers.
                          "default" is not accepted. Official presets still
                          omit the model when this flag is left out.
-  --gemini-model ID      model.name in Gemini CLI settings. "default" removes it
-                         so Gemini CLI uses its own default model.
+  --antigravity-model ID Model id added to customModels in Antigravity CLI
+                         settings. "default" adds none, so agy keeps its own
+                         model list. Existing custom models are never removed.
   --opencode-model ID    Raw model ID for OpenCode. Required on first setup.
   --pi-model ID          Raw model ID for Pi. Required on first setup.
   --opencode-protocol NAME  Protocol for OpenCode.
@@ -2857,19 +2888,19 @@ Flags:
   --claude-desktop-key KEY
   --codex-key KEY
   --grok-key KEY
-  --gemini-key KEY       API key stored as GEMINI_API_KEY. Defaults to --api-key.
+  --antigravity-key KEY  API key stored as GEMINI_API_KEY. Defaults to --api-key.
   --codex-wire-api KIND  responses (the only value; chat is refused)
   --claude-only          Do not edit Codex / ChatGPT
   --codex-only           Do not edit Claude Code or Claude Desktop
   --no-shell             Kept for older scripts. setup edits the shell startup
-                         file only for Gemini CLI.
+                         file only for Antigravity CLI.
   --install-clis         Install missing npm CLIs for the programs being configured
-                         (claude, codex, gemini). Grok Build and Claude Desktop
+                         (claude, codex). Grok Build, Antigravity CLI, and Claude Desktop
                          keep their own installers. Nothing is installed unless
                          this flag is set.
-  --shell KIND           Syntax for Gemini CLI's variables: bash, zsh, fish,
+  --shell KIND           Syntax for Antigravity CLI's variables: bash, zsh, fish,
                          or powershell
-  --rc-file PATH         Startup file for Gemini CLI's variables. On Windows
+  --rc-file PATH         Startup file for Antigravity CLI's variables. On Windows
                          this opts out of the user environment (HKCU\Environment).
 
 The API key is read from --api-key, --api-key-stdin, the profile saved for this
@@ -2892,14 +2923,16 @@ api_backend = chat_completions. The section id matches --provider
 (deeprouter by default). Codex / ChatGPT's CLI and desktop app share
 config.toml, so the desktop app is not a separate file.
 
-Gemini CLI reads GEMINI_API_KEY and GOOGLE_GEMINI_BASE_URL from the
-environment (the shell startup file, or HKCU\Environment on Windows).
-The base URL is the gateway origin. @google/genai appends
+Antigravity CLI (agy, the successor of Gemini CLI) reads GEMINI_API_KEY and
+GOOGLE_GEMINI_BASE_URL from the environment (the shell startup file, or
+HKCU\Environment on Windows). The base URL is the gateway origin. agy appends
 /v1beta/models/{model}:generateContent, so the value is https://deeprouter.top
-with no /v1 suffix. ~/.gemini/settings.json ($GEMINI_CLI_HOME/.gemini/settings.json)
-gets security.auth.selectedType = gemini-api-key, and model.name when a model
-is chosen. Other settings in that file are left in place. Gemini CLI requires
-HTTPS except for localhost, 127.0.0.1, and [::1].
+with no /v1 suffix. ~/.gemini/antigravity-cli/settings.json gets
+modelProvider = "gemini" and, when a model is chosen, a customModelsConfig
+entry for it (modelName gemini-api://<model>). Other settings and other custom
+models in that file are left in place. The old "gemini" program id and the
+--gemini-model and --gemini-key flags were removed; use antigravity (alias agy)
+and --antigravity-model and --antigravity-key.
 
 For OpenCode and Pi, choose a hosted preset or custom base URL, then a
 protocol and model per client. Gateway defaults to openai-completions.
@@ -2923,7 +2956,7 @@ across all client versions and modes remains unverified.
 const testHelp = `Usage: deeprouter test [flags]
 
 Call GET /v1/models, a one-token chat completion, and a one-token
-Anthropic messages request. When Gemini CLI is configured, also call
+Anthropic messages request. When Antigravity CLI is configured, also call
 POST /v1beta/models/{model}:generateContent with x-goog-api-key.
 Prints HTTP status, time to first byte, and total time. A program with no
 model set is tested with a working model id, and that id is not saved.
@@ -2966,7 +2999,7 @@ Flags:
   --claude-desktop-model ID  or "default"
   --codex-model ID           or "default"
   --grok-model ID            a model id. "default" is not accepted
-  --gemini-model ID          or "default"
+  --antigravity-model ID          or "default"
   --opencode-model ID        Concrete OpenCode model ID
   --pi-model ID              Concrete Pi model ID
   --opencode-protocol NAME
@@ -3037,13 +3070,13 @@ Destinations (--apps id: user folder; folder with --project):
                    <project>/.claude/skills/image-generate
   grok             Grok Build (the grok CLI / TUI). Not Grok chat.
                    ~/.grok/skills/image-generate, or the shared
-                   ~/.agents/skills folder when codex or gemini is selected
+                   ~/.agents/skills folder when codex is selected
                    too (Grok Build also reads user Skills there)
                    <project>/.grok/skills/image-generate
-  gemini           Gemini CLI. Not the Gemini app.
-                   ~/.agents/skills/image-generate (the documented
-                   alias; nothing goes to ~/.gemini/skills)
-                   <project>/.agents/skills/image-generate
+  antigravity      Antigravity CLI (agy), the successor of Gemini CLI. Alias:
+                   agy. Not shared with codex.
+                   ~/.gemini/config/skills/image-generate
+                   <project>/.gemini/config/skills/image-generate
   opencode         OpenCode local Skills. Uses the XDG/OPENCODE_CONFIG_DIR
                    opencode config directory's skills/image-generate, or
                    DIR/.opencode/skills/image-generate for a project.
@@ -3059,7 +3092,7 @@ Client Skill folders are outside restore and uninstall. Uninstall --purge
 removes ~/.deeprouter, including image-skill.json.
 
 Flags for install:
-  --apps LIST      codex, claude-code, claude-desktop, grok, gemini, opencode, pi, workbuddy,
+  --apps LIST      codex, claude-code, claude-desktop, grok, antigravity, opencode, pi, workbuddy,
                    separated by commas or spaces (default: claude-code,codex)
   --project DIR    Install into an existing project directory instead of the
                    user-level folders

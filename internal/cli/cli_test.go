@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/zfg5118/deeprouter/internal/apps"
+	"github.com/zfg5118/deeprouter/internal/backup"
 	"github.com/zfg5118/deeprouter/internal/claudedesktop"
 	"github.com/zfg5118/deeprouter/internal/gateway"
 	"github.com/zfg5118/deeprouter/internal/provider"
@@ -1588,20 +1589,20 @@ func TestSetupAppsWritesOnlyTheSelection(t *testing.T) {
 	assertShellUntouched(t, home)
 	assertNoKey(t, out+errOut)
 
-	out, errOut, code = run(t, home, nil, "setup", "--apps", "gemini", "--api-key", testgate.GoodKey, "--gemini-model", "gemini-2.5-pro", "--base-url", srv.URL)
+	out, errOut, code = run(t, home, nil, "setup", "--apps", "antigravity", "--api-key", testgate.GoodKey, "--antigravity-model", "gemini-2.5-pro", "--base-url", srv.URL)
 	if code != 0 {
-		t.Fatalf("gemini %d\n%s\n%s", code, out, errOut)
+		t.Fatalf("antigravity %d\n%s\n%s", code, out, errOut)
 	}
-	geminiSettings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if !strings.Contains(geminiSettings, `"selectedType": "gemini-api-key"`) || !strings.Contains(geminiSettings, `"name": "gemini-2.5-pro"`) {
-		t.Fatalf("gemini settings:\n%s", geminiSettings)
+	geminiSettings := mustRead(t, agySettingsPath(home))
+	if !strings.Contains(geminiSettings, `"modelProvider": "gemini"`) || !strings.Contains(geminiSettings, `"modelName": "gemini-api://gemini-2.5-pro"`) {
+		t.Fatalf("antigravity settings:\n%s", geminiSettings)
 	}
 	envText := managedShell(t, home)
 	if !strings.Contains(envText, "GEMINI_API_KEY=") || !strings.Contains(envText, testgate.GoodKey) || !strings.Contains(envText, "GOOGLE_GEMINI_BASE_URL=") || !strings.Contains(envText, srv.URL) || strings.Contains(envText, srv.URL+"/v1") {
 		t.Fatalf("gemini env:\n%s", envText)
 	}
 	if strings.Contains(geminiSettings, testgate.GoodKey) {
-		t.Fatal("gemini settings stored the API key")
+		t.Fatal("antigravity settings stored the API key")
 	}
 	_, errOut, code = run(t, home, nil, "setup", "--apps", "grok", "--claude-only", "--api-key", testgate.GoodKey)
 	if code != 2 || !strings.Contains(errOut, "--apps") {
@@ -1741,11 +1742,11 @@ func TestWizardRePromptsWhenNoProgramIsSelected(t *testing.T) {
 	}
 }
 
-func TestSetupGeminiKeyModelAndRestore(t *testing.T) {
+func TestSetupAntigravityKeyModelAndRestore(t *testing.T) {
 	home := t.TempDir()
 	srv := testgate.New()
 	defer srv.Close()
-	settings := filepath.Join(home, ".gemini", "settings.json")
+	settings := agySettingsPath(home)
 	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -1758,21 +1759,21 @@ func TestSetupGeminiKeyModelAndRestore(t *testing.T) {
 	})
 	out, errOut, code := run(t, home, nil, "setup",
 		"--base-url", srv.URL,
-		"--apps", "gemini",
+		"--apps", "agy",
 		"--api-key", testgate.GoodKey,
-		"--gemini-key", testgate.AzureKey,
-		"--gemini-model", "gemini-2.5-pro")
+		"--antigravity-key", testgate.AzureKey,
+		"--antigravity-model", "gemini-2.5-pro")
 	if code != 0 {
 		t.Fatalf("setup %d\n%s\n%s", code, out, errOut)
 	}
-	if !strings.Contains(out, "gemini: not found on PATH") || !strings.Contains(out, "npm install -g @google/gemini-cli") {
+	if !strings.Contains(out, "agy: not found on PATH") || !strings.Contains(out, "curl -fsSL https://antigravity.google/cli/install.sh | bash") {
 		t.Fatalf("stdout:\n%s", out)
 	}
 	if strings.Contains(errOut, "is not installed") {
 		t.Fatalf("install notice printed twice:\n%s", errOut)
 	}
 	text := mustRead(t, settings)
-	if !strings.Contains(text, `"theme": "dark"`) || !strings.Contains(text, `"selectedType": "gemini-api-key"`) || !strings.Contains(text, `"name": "gemini-2.5-pro"`) {
+	if !strings.Contains(text, `"theme": "dark"`) || !strings.Contains(text, `"modelProvider": "gemini"`) || !strings.Contains(text, `"modelName": "gemini-api://gemini-2.5-pro"`) {
 		t.Fatalf("settings:\n%s", text)
 	}
 	if strings.Contains(text, testgate.AzureKey) || strings.Contains(text, testgate.GoodKey) {
@@ -1785,34 +1786,36 @@ func TestSetupGeminiKeyModelAndRestore(t *testing.T) {
 	if !strings.Contains(envText, "GOOGLE_GEMINI_BASE_URL=") || !strings.Contains(envText, srv.URL) || strings.Contains(envText, srv.URL+"/v1") {
 		t.Fatalf("base url:\n%s", envText)
 	}
-	if !strings.Contains(out, "Gemini CLI") || !strings.Contains(out, "gemini-2.5-pro") {
+	if !strings.Contains(out, "Antigravity CLI") || !strings.Contains(out, "gemini-2.5-pro") {
 		t.Fatalf("stdout:\n%s", out)
 	}
 
 	out, errOut, code = run(t, home, nil, "setup",
 		"--base-url", srv.URL,
-		"--apps", "gemini",
+		"--apps", "agy",
 		"--api-key", testgate.AzureKey,
-		"--gemini-model", "default")
+		"--antigravity-model", "default")
 	if code != 0 {
 		t.Fatalf("clear %d\n%s\n%s", code, out, errOut)
 	}
 	text = mustRead(t, settings)
-	if strings.Contains(text, "gemini-2.5-pro") || strings.Contains(text, `"name"`) {
-		t.Fatalf("model remained:\n%s", text)
+	// The client default writes no model and leaves earlier customModels
+	// entries alone (agy then uses its built-in list).
+	if !strings.Contains(text, `"modelName": "gemini-api://gemini-2.5-pro"`) {
+		t.Fatalf("clearing the model must not delete the existing custom model:\n%s", text)
 	}
-	if !strings.Contains(text, `"theme": "dark"`) || !strings.Contains(text, `"selectedType": "gemini-api-key"`) {
+	if !strings.Contains(text, `"theme": "dark"`) || !strings.Contains(text, `"modelProvider": "gemini"`) {
 		t.Fatalf("cleared settings:\n%s", text)
 	}
 	if !strings.Contains(out, "client default") {
 		t.Fatalf("stdout:\n%s", out)
 	}
 
-	out, errOut, code = run(t, home, nil, "switch", "--gemini-model", "gemini-2.5-flash")
+	out, errOut, code = run(t, home, nil, "switch", "--antigravity-model", "gemini-2.5-flash")
 	if code != 0 {
 		t.Fatalf("switch %d\n%s\n%s", code, out, errOut)
 	}
-	if !strings.Contains(mustRead(t, settings), "gemini-2.5-flash") {
+	if !strings.Contains(mustRead(t, settings), "gemini-api://gemini-2.5-flash") {
 		t.Fatalf("switched settings:\n%s", mustRead(t, settings))
 	}
 
@@ -1833,7 +1836,7 @@ func TestSetupGeminiKeyModelAndRestore(t *testing.T) {
 	}
 }
 
-func TestGeminiUserEnvRestoresPreviousKey(t *testing.T) {
+func TestAntigravityUserEnvRestoresPreviousKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("DEEPROUTER_USER_ENV", "1")
 	st := userenv.MemFor(home)
@@ -1846,9 +1849,9 @@ func TestGeminiUserEnvRestoresPreviousKey(t *testing.T) {
 	defer srv.Close()
 	out, errOut, code := run(t, home, nil, "setup",
 		"--base-url", srv.URL,
-		"--apps", "gemini",
+		"--apps", "agy",
 		"--api-key", testgate.GoodKey,
-		"--gemini-model", "default")
+		"--antigravity-model", "default")
 	if code != 0 {
 		t.Fatalf("setup %d\n%s\n%s", code, out, errOut)
 	}
@@ -1861,8 +1864,8 @@ func TestGeminiUserEnvRestoresPreviousKey(t *testing.T) {
 	if got, ok, err := st.Get("GOOGLE_GEMINI_BASE_URL"); err != nil || !ok || got != srv.URL {
 		t.Fatalf("base %q ok %v err %v", got, ok, err)
 	}
-	settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if strings.Contains(settings, `"name"`) || !strings.Contains(settings, `"selectedType": "gemini-api-key"`) {
+	settings := mustRead(t, agySettingsPath(home))
+	if strings.Contains(settings, `"customModelsConfig"`) || !strings.Contains(settings, `"modelProvider": "gemini"`) {
 		t.Fatalf("settings:\n%s", settings)
 	}
 	out, errOut, code = run(t, home, nil, "uninstall")
@@ -1875,7 +1878,7 @@ func TestGeminiUserEnvRestoresPreviousKey(t *testing.T) {
 	if _, ok, err := st.Get("GOOGLE_GEMINI_BASE_URL"); err != nil || ok {
 		t.Fatalf("base remained (ok %v err %v)", ok, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "settings.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(agySettingsPath(home)); !os.IsNotExist(err) {
 		t.Fatalf("settings file remained: %v", err)
 	}
 }
@@ -1931,11 +1934,11 @@ func TestWizardTTYSelectsGrokOnly(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("mixed %d\n%s\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "for Gemini CLI") || !strings.Contains(stderr, "for Grok Build") {
+	if !strings.Contains(stderr, "for Antigravity CLI") || !strings.Contains(stderr, "for Grok Build") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
-	geminiSettings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if !strings.Contains(geminiSettings, `"selectedType": "gemini-api-key"`) || !strings.Contains(geminiSettings, "gemini-2.5-pro") {
+	geminiSettings := mustRead(t, agySettingsPath(home))
+	if !strings.Contains(geminiSettings, `"modelProvider": "gemini"`) || !strings.Contains(geminiSettings, "gemini-api://gemini-2.5-pro") {
 		t.Fatalf("gemini settings:\n%s", geminiSettings)
 	}
 	if !strings.Contains(mustRead(t, filepath.Join(home, ".grok", "config.toml")), `model = "grok-4"`) {
@@ -2258,11 +2261,11 @@ func TestLinkMeshWritesSub2APIConfig(t *testing.T) {
 		"--provider", "linkmesh",
 		"--base-url", srv.URL,
 		"--api-key", testgate.AzureKey,
-		"--apps", "claude-code,claude-desktop,codex,grok,gemini",
+		"--apps", "claude-code,claude-desktop,codex,grok,antigravity",
 		"--claude-model", "claude-sonnet-4-6",
 		"--codex-model", "gpt-5.4",
 		"--grok-model", "grok-4",
-		"--gemini-model", "gemini-2.5-pro")
+		"--antigravity-model", "gemini-2.5-pro")
 	if code != 0 {
 		t.Fatalf("linkmesh %d\n%s\n%s", code, out, errOut)
 	}
@@ -2287,7 +2290,7 @@ func TestLinkMeshWritesSub2APIConfig(t *testing.T) {
 	}
 	envText := managedShell(t, home)
 	if !strings.Contains(envText, srv.URL) || strings.Contains(envText, srv.URL+"/v1") {
-		t.Fatalf("gemini base:\n%s", envText)
+		t.Fatalf("antigravity base:\n%s", envText)
 	}
 }
 
@@ -2302,11 +2305,11 @@ func TestLimitProgramsSkipsMissingRoute(t *testing.T) {
 	t.Cleanup(func() { programExposed = prev })
 
 	var buf bytes.Buffer
-	kept, err := limitPrograms("linkmesh", []apps.ID{apps.Codex, apps.ClaudeCode, apps.Gemini}, &buf, false)
+	kept, err := limitPrograms("linkmesh", []apps.ID{apps.Codex, apps.ClaudeCode, apps.Antigravity}, &buf, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(kept) != 2 || kept[0] != apps.Codex || kept[1] != apps.Gemini {
+	if len(kept) != 2 || kept[0] != apps.Codex || kept[1] != apps.Antigravity {
 		t.Fatalf("kept %v", kept)
 	}
 	if buf.String() != "LinkMesh does not expose POST /v1/messages, so Claude Code is skipped.\n" {
@@ -2323,7 +2326,7 @@ func TestLimitProgramsSkipsMissingRoute(t *testing.T) {
 	// Restore the live table. Every LinkMesh app stays.
 	programExposed = prev
 	buf.Reset()
-	kept, err = limitPrograms("linkmesh", []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Gemini}, &buf, false)
+	kept, err = limitPrograms("linkmesh", []apps.ID{apps.Codex, apps.ClaudeCode, apps.ClaudeDesktop, apps.Grok, apps.Antigravity}, &buf, false)
 	if err != nil || len(kept) != 5 || buf.Len() != 0 {
 		t.Fatalf("live kept %v err %v\n%s", kept, err, buf.String())
 	}
@@ -2442,7 +2445,7 @@ func TestSetupProviderWritesPresetAndRemovesPrevious(t *testing.T) {
 
 func TestNoticeFindsExecutableOutsidePATH(t *testing.T) {
 	dir := t.TempDir()
-	name := "gemini"
+	name := "agy"
 	path := filepath.Join(dir, name)
 	if runtime.GOOS == "windows" {
 		path += ".cmd"
@@ -2456,11 +2459,11 @@ func TestNoticeFindsExecutableOutsidePATH(t *testing.T) {
 		cliLookPath = prevLook
 		programExtraDirs = prevDirs
 	})
-	if !programPresent(apps.Gemini, name) {
+	if !programPresent(apps.Antigravity, name) {
 		t.Fatal("executable in an extra bin dir was treated as missing")
 	}
 	var buf bytes.Buffer
-	noticePrograms(&buf, []apps.ID{apps.Gemini})
+	noticePrograms(&buf, []apps.ID{apps.Antigravity})
 	if !strings.Contains(buf.String(), "found in a standard bin directory") || strings.Contains(buf.String(), "Install:") {
 		t.Fatalf("notice:\n%s", buf.String())
 	}
@@ -2472,7 +2475,7 @@ func TestNoticeListsInstallCommandsWhenMissing(t *testing.T) {
 	desktopAppPaths = func(apps.ID) []string { return nil }
 	t.Cleanup(func() { desktopAppPaths = oldDesktop })
 	var buf bytes.Buffer
-	ids := []apps.ID{apps.Gemini, apps.ClaudeCode, apps.Codex, apps.Grok, apps.ClaudeDesktop, apps.OpenCode, apps.Pi}
+	ids := []apps.ID{apps.Antigravity, apps.ClaudeCode, apps.Codex, apps.Grok, apps.ClaudeDesktop, apps.OpenCode, apps.Pi}
 	noticePrograms(&buf, ids)
 	text := buf.String()
 	for _, id := range ids {
@@ -2538,12 +2541,12 @@ func TestWizardGeminiOnlySummaryNoticeAndProbe(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 	}
-	noticeAt := strings.Index(stderr, "gemini: not found on PATH or in standard bin directories.")
+	noticeAt := strings.Index(stderr, "agy: not found on PATH or in standard bin directories.")
 	writeAt := strings.Index(stderr, "These files will be modified")
 	if noticeAt < 0 || writeAt < 0 || noticeAt < writeAt {
 		t.Fatalf("notice should follow configuration\n%s", stderr)
 	}
-	_, how, _ := apps.InstallHelp(apps.Gemini)
+	_, how, _ := apps.InstallHelp(apps.Antigravity)
 	for _, line := range how {
 		if !strings.Contains(stderr, line) {
 			t.Fatalf("install line %q\nstderr:\n%s", line, stderr)
@@ -2555,20 +2558,22 @@ func TestWizardGeminiOnlySummaryNoticeAndProbe(t *testing.T) {
 	if strings.Count(stdout+stderr, "not found on PATH") != 1 || strings.Contains(stdout, "not found on PATH") {
 		t.Fatalf("notice should appear once\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
-	if strings.Contains(stdout+stderr, "Install missing CLIs with npm?") || !strings.Contains(stderr, "https://nodejs.org/") {
-		t.Fatalf("missing npm should warn, not ask\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	// agy installs with an official curl script, not npm: no npm prompt and
+	// no Node.js warning even though npm is missing.
+	if strings.Contains(stdout+stderr, "Install missing CLIs with npm?") || strings.Contains(stderr, "https://nodejs.org/") {
+		t.Fatalf("agy needs no npm prompt or Node.js warning\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
-	if !strings.Contains(stdout, "Configured Gemini CLI.") || strings.Contains(stdout, "Configured openai (OpenAI)") {
+	if !strings.Contains(stdout, "Configured Antigravity CLI.") || strings.Contains(stdout, "Configured openai (OpenAI)") {
 		t.Fatalf("summary:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "/v1beta/models/gemini-2.5-pro:generateContent") || !strings.Contains(stdout, "Passed.") || !strings.Contains(stdout, "Then run:  gemini") {
+	if !strings.Contains(stdout, "/v1beta/models/gemini-2.5-pro:generateContent") || !strings.Contains(stdout, "Passed.") || !strings.Contains(stdout, "Then run:  agy") {
 		t.Fatalf("probe:\n%s", stdout)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("claude settings: %v", err)
 	}
-	settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if !strings.Contains(settings, `"selectedType": "gemini-api-key"`) || strings.Contains(settings, `"name"`) {
+	settings := mustRead(t, agySettingsPath(home))
+	if !strings.Contains(settings, `"modelProvider": "gemini"`) || strings.Contains(settings, `"customModelsConfig"`) {
 		t.Fatalf("settings:\n%s", settings)
 	}
 
@@ -2589,17 +2594,17 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 	grokHint := grokHow[0]
 
 	cases := []struct {
-		name        string
-		selection   string
-		models      []string
-		npm         string
-		wantOut     []string
-		forbidOut   []string
-		wantErr     []string
-		forbidErr   []string
-		wantNPM     string
-		grokModel   string
-		geminiUnset bool
+		name      string
+		selection string
+		models    []string
+		npm       string
+		wantOut   []string
+		forbidOut []string
+		wantErr   []string
+		forbidErr []string
+		wantNPM   string
+		grokModel string
+		agyUnset  bool
 	}{
 		{
 			name:      "codex",
@@ -2621,10 +2626,10 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"Claude Code",
 				"Claude Desktop",
 				"Grok Build",
-				"Gemini CLI",
+				"Antigravity CLI",
 				"Then run:  claude",
 				"Then run:  grok",
-				"Then run:  gemini",
+				"Then run:  agy",
 			},
 			wantErr: []string{
 				"codex: not found on PATH or in standard bin directories.",
@@ -2633,7 +2638,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			forbidErr: []string{
 				"claude: not found on PATH",
 				"grok: not found on PATH",
-				"gemini: not found on PATH",
+				"agy: not found on PATH",
 			},
 		},
 		{
@@ -2654,12 +2659,12 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"generateContent",
 				"Claude Code",
 				"Grok Build",
-				"Gemini CLI",
+				"Antigravity CLI",
 			},
 			wantErr: []string{
 				"codex: not found on PATH or in standard bin directories.",
 			},
-			forbidErr: []string{"claude: not found on PATH", "grok: not found on PATH", "gemini: not found on PATH"},
+			forbidErr: []string{"claude: not found on PATH", "grok: not found on PATH", "agy: not found on PATH"},
 		},
 		{
 			name:      "claude code",
@@ -2681,7 +2686,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"Codex / ChatGPT",
 				"Claude Desktop",
 				"Grok Build",
-				"Gemini CLI",
+				"Antigravity CLI",
 				"Quit and reopen",
 				"Then run:  codex",
 			},
@@ -2692,7 +2697,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			forbidErr: []string{
 				"codex: not found on PATH",
 				"grok: not found on PATH",
-				"gemini: not found on PATH",
+				"agy: not found on PATH",
 			},
 		},
 		{
@@ -2713,7 +2718,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"Codex / ChatGPT",
 				"Claude Code",
 				"Grok Build",
-				"Gemini CLI",
+				"Antigravity CLI",
 				"Then run:",
 				"Quit and reopen Codex",
 			},
@@ -2721,7 +2726,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"claude: not found on PATH",
 				"codex: not found on PATH",
 				"grok: not found on PATH",
-				"gemini: not found on PATH",
+				"agy: not found on PATH",
 				"Install missing CLIs with npm?",
 			},
 		},
@@ -2743,7 +2748,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"generateContent",
 				"Codex / ChatGPT",
 				"Claude",
-				"Gemini CLI",
+				"Antigravity CLI",
 				"Quit and reopen",
 				"(test only, not saved)",
 			},
@@ -2756,22 +2761,20 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			forbidErr: []string{
 				"codex: not found on PATH",
 				"claude: not found on PATH",
-				"gemini: not found on PATH",
+				"agy: not found on PATH",
 				"Install missing CLIs with npm?",
 				clientDefaultModelEN,
 			},
 		},
 		{
-			name:      "gemini",
+			name:      "antigravity",
 			selection: "4",
 			models:    []string{""},
-			npm:       "y",
-			wantNPM:   "npm install -g @google/gemini-cli",
 			wantOut: []string{
-				"Configured Gemini CLI.",
+				"Configured Antigravity CLI.",
 				"/v1beta/models/gemini-2.5-pro:generateContent",
 				"Passed.",
-				"Then run:  gemini",
+				"Then run:  agy",
 			},
 			forbidOut: []string{
 				"GET /v1/models",
@@ -2783,10 +2786,10 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"Quit and reopen",
 			},
 			wantErr: []string{
-				"gemini: not found on PATH or in standard bin directories.",
-				"Install missing CLIs with npm? [y/N]",
+				"agy: not found on PATH or in standard bin directories.",
+				"curl -fsSL https://antigravity.google/cli/install.sh | bash",
 			},
-			forbidErr: []string{"codex: not found on PATH", "claude: not found on PATH", "grok: not found on PATH"},
+			forbidErr: []string{"codex: not found on PATH", "claude: not found on PATH", "grok: not found on PATH", "Install missing CLIs with npm?"},
 		},
 		{
 			name:      "codex and claude",
@@ -2810,9 +2813,9 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"generateContent",
 				"Claude Desktop",
 				"Grok Build",
-				"Gemini CLI",
+				"Antigravity CLI",
 				"Then run:  grok",
-				"Then run:  gemini",
+				"Then run:  agy",
 				"Quit and reopen Claude Desktop",
 			},
 			wantErr: []string{
@@ -2820,24 +2823,22 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 				"claude: not found on PATH or in standard bin directories.",
 				"Install missing CLIs with npm? [y/N]",
 			},
-			forbidErr: []string{"grok: not found on PATH", "gemini: not found on PATH"},
+			forbidErr: []string{"grok: not found on PATH", "agy: not found on PATH"},
 		},
 		{
-			name:        "grok and gemini",
-			selection:   "7,4",
-			models:      []string{"", ""},
-			grokModel:   "grok-4",
-			geminiUnset: true,
-			npm:         "y",
-			wantNPM:     "npm install -g @google/gemini-cli",
+			name:      "grok and antigravity",
+			selection: "7,4",
+			models:    []string{"", ""},
+			grokModel: "grok-4",
+			agyUnset:  true,
 			wantOut: []string{
-				"Configured Grok Build, Gemini CLI.",
+				"Configured Grok Build, Antigravity CLI.",
 				"POST /v1/chat/completions",
 				"grok-4",
 				"/v1beta/models/gemini-2.5-pro:generateContent",
 				"Passed.",
 				"Then run:  grok",
-				"Then run:  gemini",
+				"Then run:  agy",
 			},
 			forbidOut: []string{
 				"GET /v1/models",
@@ -2849,10 +2850,9 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			wantErr: []string{
 				"grok: not found on PATH or in standard bin directories.",
 				grokHint,
-				"gemini: not found on PATH or in standard bin directories.",
-				"Install missing CLIs with npm? [y/N]",
+				"agy: not found on PATH or in standard bin directories.",
 			},
-			forbidErr: []string{"codex: not found on PATH", "claude: not found on PATH"},
+			forbidErr: []string{"codex: not found on PATH", "claude: not found on PATH", "Install missing CLIs with npm?"},
 		},
 	}
 
@@ -2926,10 +2926,10 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 					t.Fatalf("grok model:\n%s", grokText)
 				}
 			}
-			if tc.geminiUnset {
-				settings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-				if strings.Contains(settings, `"name"`) {
-					t.Fatalf("gemini model was set:\n%s", settings)
+			if tc.agyUnset {
+				settings := mustRead(t, agySettingsPath(home))
+				if strings.Contains(settings, `"customModelsConfig"`) {
+					t.Fatalf("antigravity model was set:\n%s", settings)
 				}
 			}
 		})
@@ -3205,9 +3205,9 @@ func TestOfficialPresetsSkipTheModelList(t *testing.T) {
 	if !strings.Contains(envText, "GOOGLE_GEMINI_BASE_URL=") || !strings.Contains(envText, "https://generativelanguage.googleapis.com") || strings.Contains(envText, "generativelanguage.googleapis.com/v1") {
 		t.Fatalf("gemini env:\n%s", envText)
 	}
-	gemSettings := mustRead(t, filepath.Join(home, ".gemini", "settings.json"))
-	if strings.Contains(gemSettings, `"name"`) {
-		t.Fatalf("gemini model was set:\n%s", gemSettings)
+	gemSettings := mustRead(t, agySettingsPath(home))
+	if strings.Contains(gemSettings, `"customModelsConfig"`) {
+		t.Fatalf("antigravity model was set:\n%s", gemSettings)
 	}
 
 	home = t.TempDir()
@@ -4016,5 +4016,84 @@ func TestWindowsCandidatesRespectPATHEXT(t *testing.T) {
 	want := []string{filepath.Join(dir, "pi"), filepath.Join(dir, "pi.exe"), filepath.Join(dir, "pi.cmd"), filepath.Join(dir, "pi.bat")}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// agySettingsPath is Antigravity CLI's settings.json under a test home.
+func agySettingsPath(home string) string {
+	return filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+}
+
+// TestRemovedGeminiProgramIDs: the old Gemini CLI program ids are refused
+// with a bilingual pointer to Antigravity CLI, never mapped silently.
+func TestRemovedGeminiProgramIDs(t *testing.T) {
+	for _, id := range []string{"gemini", "gemini-cli", "codex,gemini"} {
+		for _, tc := range []struct{ lang, want string }{
+			{"en_US.UTF-8", `Use "antigravity" (alias "agy") instead.`},
+			{"zh_CN.UTF-8", `请改用 "antigravity"`},
+		} {
+			t.Run(id+"/"+tc.lang, func(t *testing.T) {
+				t.Setenv("LANG", tc.lang)
+				t.Setenv("LC_ALL", tc.lang)
+				home := t.TempDir()
+				srv := testgate.New()
+				defer srv.Close()
+				_, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", id)
+				if code != 2 || !strings.Contains(errOut, tc.want) {
+					t.Fatalf("setup %d\n%s", code, errOut)
+				}
+				if _, err := os.Stat(agySettingsPath(home)); !os.IsNotExist(err) {
+					t.Fatalf("a refused setup wrote settings: %v", err)
+				}
+			})
+		}
+	}
+	home := t.TempDir()
+	_, errOut, code := run(t, home, nil, "skill", "install", "--apps", "gemini")
+	if code != 2 || !strings.Contains(errOut, `"antigravity"`) {
+		t.Fatalf("skill %d\n%s", code, errOut)
+	}
+	_, errOut, code = run(t, home, nil, "setup", "--gemini-model", "x")
+	if code != 2 || !strings.Contains(errOut, "--antigravity-model") {
+		t.Fatalf("flag %d\n%s", code, errOut)
+	}
+}
+
+// TestRestoreOldBackupWithGeminiCLIFile: a backup made by a version that
+// configured Gemini CLI (~/.gemini/settings.json, "gemini" apply keys in
+// config.json) still restores and uninstalls without error.
+func TestRestoreOldBackupWithGeminiCLIFile(t *testing.T) {
+	home := t.TempDir()
+	isolateHome(t, home)
+	old := filepath.Join(home, ".gemini", "settings.json")
+	original := "{\n  \"ui\": {\"theme\": \"dark\"}\n}\n"
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, old, original, 0o644)
+	cfgDir := filepath.Join(home, ".deeprouter")
+	store := backup.Store{Dir: filepath.Join(cfgDir, "backups")}
+	if err := store.EnsureOriginal(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveHistory([]string{old}); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, old, "{\"selectedType\":\"gemini-api-key\"}\n", 0o644)
+	legacy := `{"version":1,"apply":{"gemini":true,"gemini_path":` + strconv.Quote(old) + `,"shell":true}}`
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(cfgDir, "config.json"), legacy, 0o600)
+
+	out, errOut, code := run(t, home, nil, "restore")
+	if code != 0 {
+		t.Fatalf("restore %d\n%s\n%s", code, out, errOut)
+	}
+	if mustRead(t, old) != original {
+		t.Fatalf("old Gemini CLI file not restored:\n%s", mustRead(t, old))
+	}
+	if _, errOut, code = run(t, home, nil, "uninstall"); code != 0 {
+		t.Fatalf("uninstall %d\n%s", code, errOut)
 	}
 }

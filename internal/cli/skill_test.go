@@ -172,7 +172,7 @@ func TestSkillInstallAppsFlag(t *testing.T) {
 }
 
 func TestSkillInstallRejectsOtherApps(t *testing.T) {
-	for _, bad := range []string{"chatgpt", "ChatGPT", "codex,chatgpt", "cursor", "claud-code", "gemini-app", "9", "0"} {
+	for _, bad := range []string{"chatgpt", "ChatGPT", "codex,chatgpt", "cursor", "claud-code", "gemini", "gemini-app", "9", "0"} {
 		home := t.TempDir()
 		_, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", bad)
 		if code != 2 || !strings.Contains(errOut, "deeprouter:") {
@@ -494,7 +494,7 @@ func TestSkillMenuZH(t *testing.T) {
 
 func TestSkillMenuPicksOneTarget(t *testing.T) {
 	home := t.TempDir()
-	// 1) Codex, 2) Claude Code, ... 5) Gemini CLI. A bad answer asks again.
+	// 1) Codex, 2) Claude Code, ... 5) Antigravity CLI. A bad answer asks again.
 	_, errOut, code := runSkillMenu(t, home, "1\nchatgpt\n9\n2\n")
 	if code != 0 || !strings.Contains(errOut, "ChatGPT Chat/Work local Skill loading is unverified") || !strings.Contains(errOut, "program 9 is out of range") {
 		t.Fatalf("%d\n%s", code, errOut)
@@ -634,19 +634,20 @@ func TestSkillInstallNewTargets(t *testing.T) {
 		notes   []string
 	}{
 		{"claude-desktop", false, []string{"h:.claude" + s}, nil},
-		{"gemini", false, []string{"h:.agents" + s}, nil},
+		{"antigravity", false, []string{"h:.gemini/config" + s}, nil},
+		{"agy", false, []string{"h:.gemini/config" + s}, []string{"Antigravity CLI"}},
 		{"grok", false, []string{"h:.grok" + s}, nil},
 		{"grok,codex", false, []string{"h:.agents" + s}, []string{"Shared folder: Codex, Grok Build", "Grok Build also discovers user Skills in ~/.agents/skills"}},
-		{"gemini,codex", false, []string{"h:.agents" + s}, []string{"Shared folder: Codex, Gemini CLI"}},
-		{"grok,gemini", false, []string{"h:.agents" + s}, []string{"Shared folder: Grok Build, Gemini CLI"}},
+		{"antigravity,codex", false, []string{"h:.agents" + s, "h:.gemini/config" + s}, nil},
+		{"grok,antigravity", false, []string{"h:.gemini/config" + s, "h:.grok" + s}, nil},
 		{"claude-code,claude-desktop", false, []string{"h:.claude" + s}, []string{"Shared folder: Claude Code, Claude Desktop"}},
 		{"grok,claude-code", false, []string{"h:.claude" + s, "h:.grok" + s}, nil},
-		{"codex,claude-code,claude-desktop,grok,gemini", false, []string{"h:.agents" + s, "h:.claude" + s}, []string{"Shared folder: Codex, Grok Build, Gemini CLI", "Shared folder: Claude Code, Claude Desktop"}},
+		{"codex,claude-code,claude-desktop,grok,antigravity", false, []string{"h:.agents" + s, "h:.claude" + s, "h:.gemini/config" + s}, []string{"Shared folder: Codex, Grok Build", "Shared folder: Claude Code, Claude Desktop"}},
 		{"claude-desktop", true, []string{"p:.claude" + s}, nil},
-		{"gemini", true, []string{"p:.agents" + s}, nil},
+		{"antigravity", true, []string{"p:.gemini/config" + s}, nil},
 		{"grok", true, []string{"p:.grok" + s}, nil},
 		{"grok,codex", true, []string{"p:.agents" + s, "p:.grok" + s}, nil},
-		{"3,4,5", true, []string{"p:.agents" + s, "p:.claude" + s, "p:.grok" + s}, nil},
+		{"3,4,5", true, []string{"p:.claude" + s, "p:.gemini/config" + s, "p:.grok" + s}, nil},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprintf("%s project=%v", c.apps, c.project), func(t *testing.T) {
@@ -685,7 +686,11 @@ func TestSkillInstallNewTargets(t *testing.T) {
 			if strings.Count(out, imageskill.Name+"  (installed)") != len(c.want) {
 				t.Fatalf("each folder should be listed once:\n%s", out)
 			}
-			for _, bad := range []string{".gemini", ".codex"} {
+			bads := []string{".codex"}
+			if !strings.Contains(strings.Join(c.want, " "), ".gemini") {
+				bads = append(bads, ".gemini")
+			}
+			for _, bad := range bads {
 				for _, root := range []string{home, project} {
 					if _, err := os.Lstat(filepath.Join(root, bad)); !os.IsNotExist(err) {
 						t.Fatalf("created %s in %s", bad, root)
@@ -701,7 +706,7 @@ func TestSkillInstallNewTargets(t *testing.T) {
 
 func TestSkillInstallReloadHints(t *testing.T) {
 	home := t.TempDir()
-	out, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "claude-desktop,grok,gemini")
+	out, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "claude-desktop,grok,antigravity")
 	if code != 0 {
 		t.Fatal(errOut)
 	}
@@ -709,7 +714,7 @@ func TestSkillInstallReloadHints(t *testing.T) {
 		"Claude Desktop: start a new local session in the Code tab, then type / or use + > Slash commands",
 		"Chat, Cowork, SSH, and cloud sessions do not read this folder.",
 		"Grok Build: open the extensions view with /skills in the grok TUI, or run grok inspect",
-		"Gemini CLI: run /skills reload",
+		"Antigravity CLI: start a new agy session",
 		"no program settings were changed", "Python 3.8+",
 	} {
 		if !strings.Contains(out, want) {
@@ -720,7 +725,7 @@ func TestSkillInstallReloadHints(t *testing.T) {
 		t.Fatalf("hints for programs that were not selected:\n%s", out)
 	}
 	out, _, _ = runSkill(t, t.TempDir(), nil, "skill", "install")
-	if !strings.Contains(out, "Start a new Claude Code or Codex session") || strings.Contains(out, "Grok") || strings.Contains(out, "Gemini") || strings.Contains(out, "Claude Desktop") {
+	if !strings.Contains(out, "Start a new Claude Code or Codex session") || strings.Contains(out, "Grok") || strings.Contains(out, "Antigravity") || strings.Contains(out, "Claude Desktop") {
 		t.Fatalf("default install hints:\n%s", out)
 	}
 }
@@ -765,18 +770,19 @@ func TestSkillInstallSharedConflictAndForce(t *testing.T) {
 	skill := filepath.Join(codexSkillDir(home), "SKILL.md")
 	mustWriteFile(t, skill, "my edit")
 	before := skillTreeList(t, home)
-	_, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "gemini,codex,grok")
-	if code != 1 || strings.Count(errOut, "already has a different") != 1 || !strings.Contains(errOut, "Codex, Grok Build, Gemini CLI already has") {
+	_, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "antigravity,codex,grok")
+	if code != 1 || strings.Count(errOut, "already has a different") != 1 || !strings.Contains(errOut, "Codex, Grok Build already has") {
 		t.Fatalf("%d\n%s", code, errOut)
 	}
 	if after := skillTreeList(t, home); strings.Join(after, "\n") != strings.Join(before, "\n") {
 		t.Fatalf("refused install changed files:\n%v\n%v", before, after)
 	}
-	out, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "gemini,codex,grok", "--force")
+	out, errOut, code := runSkill(t, home, nil, "skill", "install", "--apps", "antigravity,codex,grok", "--force")
 	if code != 0 || strings.Count(out, "(replaced)") != 1 {
 		t.Fatalf("%d\n%s\n%s", code, out, errOut)
 	}
 	assertSkillTree(t, codexSkillDir(home))
+	assertSkillTree(t, filepath.Join(home, ".gemini", "config", "skills", imageskill.Name))
 	if _, err := os.Lstat(filepath.Join(home, ".grok")); !os.IsNotExist(err) {
 		t.Fatal("wrote a second copy for Grok")
 	}
@@ -854,18 +860,18 @@ func TestSkillInstallLeavesProgramConfig(t *testing.T) {
 		project := t.TempDir()
 		if withConfig {
 			for rel, text := range map[string]string{
-				".claude/settings.json": `{"env":{"ANTHROPIC_AUTH_TOKEN":"` + sentinel + `"}}`,
-				".codex/config.toml":    `experimental_bearer_token = "` + sentinel + `"`,
-				".grok/config.toml":     `api_key = "` + sentinel + `"`,
-				".gemini/settings.json": `{"apiKey":"` + sentinel + `"}`,
-				".gemini/.env":          "GEMINI_API_KEY=" + sentinel + "\n",
+				".claude/settings.json":                 `{"env":{"ANTHROPIC_AUTH_TOKEN":"` + sentinel + `"}}`,
+				".codex/config.toml":                    `experimental_bearer_token = "` + sentinel + `"`,
+				".grok/config.toml":                     `api_key = "` + sentinel + `"`,
+				".gemini/antigravity-cli/settings.json": `{"modelProvider":"gemini","apiKey":"` + sentinel + `"}`,
+				".gemini/.env":                          "GEMINI_API_KEY=" + sentinel + "\n",
 			} {
 				mustWriteFile(t, filepath.Join(home, filepath.FromSlash(rel)), text)
 			}
 		}
 		before := toolFiles(t, home)
 		for _, extra := range [][]string{nil, {"--project", project}} {
-			args := append([]string{"skill", "install", "--apps", "codex,claude-code,claude-desktop,grok,gemini"}, extra...)
+			args := append([]string{"skill", "install", "--apps", "codex,claude-code,claude-desktop,grok,antigravity"}, extra...)
 			out, errOut, code := runSkill(t, home, nil, args...)
 			if code != 0 {
 				t.Fatal(errOut)
@@ -885,7 +891,7 @@ func TestSkillInstallLeavesProgramConfig(t *testing.T) {
 				return nil
 			})
 		}
-		for _, rel := range []string{".claude/settings.json", ".codex/config.toml", ".grok/config.toml", ".gemini/settings.json"} {
+		for _, rel := range []string{".claude/settings.json", ".codex/config.toml", ".grok/config.toml", ".gemini/antigravity-cli/settings.json"} {
 			if _, err := os.Lstat(filepath.Join(project, filepath.FromSlash(rel))); !os.IsNotExist(err) {
 				t.Fatalf("project %s created", rel)
 			}
@@ -898,7 +904,7 @@ func TestSkillPlanAppsKeepsSharedPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plans) != 3 {
+	if len(plans) != 4 {
 		t.Fatalf("%+v", plans)
 	}
 	got := skillPlanApps(plans)
@@ -919,7 +925,7 @@ func TestSkillMenuNewTargets(t *testing.T) {
 			"Press Enter for Codex and Claude Code (1,2)",
 			"1) Codex Codex CLI, IDE extension, and Codex in the ChatGPT desktop app. ChatGPT Chat/Work local Skill loading is unverified.",
 			"2) Claude Code Claude Code CLI", "3) Claude Desktop local sessions in the Code tab only (not Chat, Cowork, SSH, or cloud sessions)",
-			"4) Grok Build the grok CLI / TUI (not Grok chat)", "5) Gemini CLI the gemini CLI (not the Gemini app)",
+			"4) Grok Build the grok CLI / TUI (not Grok chat)", "5) Antigravity CLI the agy CLI (Antigravity CLI, successor of Gemini CLI). Skills folder: ~/.gemini/config/skills",
 			"Programs [1,2]:",
 		} {
 			if !strings.Contains(menuText, want) {
@@ -941,12 +947,13 @@ func TestSkillMenuNewTargets(t *testing.T) {
 		if code != 0 {
 			t.Fatal(errOut)
 		}
-		if !strings.Contains(errOut, "Codex, Grok Build, Gemini CLI "+filepath.FromSlash("~/.agents/skills/image-generate")) ||
-			!strings.Contains(errOut, "Shared folder: Codex, Grok Build, Gemini CLI") || strings.Count(errOut, imageskill.Name+"\n") != 1 {
+		if !strings.Contains(errOut, "Codex, Grok Build "+filepath.FromSlash("~/.agents/skills/image-generate")) ||
+			!strings.Contains(errOut, "Shared folder: Codex, Grok Build") || strings.Count(errOut, imageskill.Name+"\n") != 2 {
 			t.Fatalf("%s\n%s", errOut, out)
 		}
 		assertSkillTree(t, codexSkillDir(home))
-		if got := skillDirs(t, home); len(got) != 1 {
+		assertSkillTree(t, filepath.Join(home, ".gemini", "config", "skills", imageskill.Name))
+		if got := skillDirs(t, home); len(got) != 2 {
 			t.Fatalf("installed %v", got)
 		}
 	})
@@ -977,7 +984,7 @@ func TestSkillHelpListsTargets(t *testing.T) {
 	en, _, _ := runSkill(t, home, nil, "skill", "--help")
 	zh, _, _ := runSkill(t, home, nil, "--lang", "zh", "skill", "--help")
 	for _, out := range []string{en, zh} {
-		for _, want := range []string{"claude-desktop", "grok", "gemini", "~/.grok/skills", "claude-code,codex", "Cowork"} {
+		for _, want := range []string{"claude-desktop", "grok", "antigravity", "agy", "~/.grok/skills", "claude-code,codex", "Cowork"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("missing %q:\n%s", want, out)
 			}

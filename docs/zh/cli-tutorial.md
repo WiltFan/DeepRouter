@@ -1,6 +1,6 @@
 # DeepRouter CLI 教程
 
-deeprouter 把 Claude Code、Codex / ChatGPT 和 Gemini CLI 接到 OpenAI、Anthropic 兼容的网关。默认网关是 `https://deeprouter.top`。它只改你选中的程序配置，API key 保存在本机 profile 里。
+deeprouter 把 Claude Code、Codex / ChatGPT 和 Antigravity CLI（`agy`，Gemini CLI 的官方继任者）接到 OpenAI、Anthropic 兼容的网关。默认网关是 `https://deeprouter.top`。它只改你选中的程序配置，API key 保存在本机 profile 里。
 
 ## 安装
 
@@ -65,7 +65,7 @@ $env:DEEPROUTER_API_KEY = 'sk-your-key'
 
 ## 配置
 
-终端里不带参数运行 `deeprouter`，直接进入下面的程序配置向导，第一屏就是程序列表：`1) Codex / ChatGPT`、`2) Claude Code`、`3) Claude Desktop`、`4) Gemini CLI`、`5) OpenCode`、`6) Pi Coding CLI`、`7) Grok Build`，最后是可选的 `8) 生图Skill`。直接回车只配置 Codex / ChatGPT，不装 Skill、不写生图配置；生图Skill 可以单选，也可以和程序一起选（如 `1,8`），见[在程序列表里安装并设置生图地址和令牌](#在程序列表里安装并设置生图地址和令牌)。界面默认是简体中文，`setup`、`test` 等命令的输出和报错也一样。只有 `LC_ALL`（为空时看 `LANG`）明确是英文（例如 `en_US.UTF-8`）时才用英文；`C`、`POSIX` 和空值仍是中文。`--lang zh` 或 `--lang en` 可以直接指定。标准输入不是终端时（`deeprouter </dev/null` 或管道），不显示菜单，向导打印 `请在终端中运行 deeprouter。` 和 `setup` 的用法，不写文件，退出码是 2。第一步选择程序。提示是 `程序 [1]:`，多选示例是 `1,2`。直接回车配置 Codex / ChatGPT。
+终端里不带参数运行 `deeprouter`，直接进入下面的程序配置向导，第一屏就是程序列表：`1) Codex / ChatGPT`、`2) Claude Code`、`3) Claude Desktop`、`4) Antigravity CLI`、`5) OpenCode`、`6) Pi Coding CLI`、`7) Grok Build`，最后是可选的 `8) 生图Skill`。直接回车只配置 Codex / ChatGPT，不装 Skill、不写生图配置；生图Skill 可以单选，也可以和程序一起选（如 `1,8`），见[在程序列表里安装并设置生图地址和令牌](#在程序列表里安装并设置生图地址和令牌)。界面默认是简体中文，`setup`、`test` 等命令的输出和报错也一样。只有 `LC_ALL`（为空时看 `LANG`）明确是英文（例如 `en_US.UTF-8`）时才用英文；`C`、`POSIX` 和空值仍是中文。`--lang zh` 或 `--lang en` 可以直接指定。标准输入不是终端时（`deeprouter </dev/null` 或管道），不显示菜单，向导打印 `请在终端中运行 deeprouter。` 和 `setup` 的用法，不写文件，退出码是 2。第一步选择程序。提示是 `程序 [1]:`，多选示例是 `1,2`。直接回车配置 Codex / ChatGPT。
 
 然后选择平台。DeepRouter、WolfAI 和 LinkMesh 支持所有客户端，所以每一份列表里都有它们。官方接口只在选中的每个程序都能使用时出现。自定义网关地址始终在最后。只选 Codex / ChatGPT 时，列表是：
 
@@ -76,13 +76,13 @@ $env:DEEPROUTER_API_KEY = 'sk-your-key'
 5. xAI Grok（`https://api.x.ai`）
 6. 自定义网关地址
 
-只选 Claude Code 或 Claude Desktop 时，第 4 项是 Anthropic/Claude（`https://api.anthropic.com`），下一项就是自定义网关地址。只选 Gemini CLI 时，第 4 项是 Google Gemini（`https://generativelanguage.googleapis.com`）。只选 Grok Build 时，第 4 项是 xAI Grok。选了多个程序时，官方接口必须对每一个都可用才会出现；三家网关仍然都在，自定义地址仍在最后。
+只选 Claude Code 或 Claude Desktop 时，第 4 项是 Anthropic/Claude（`https://api.anthropic.com`），下一项就是自定义网关地址。只选 Antigravity CLI 时，第 4 项是 Google Gemini（`https://generativelanguage.googleapis.com`）。只选 Grok Build 时，第 4 项是 xAI Grok。选了多个程序时，官方接口必须对每一个都可用才会出现；三家网关仍然都在，自定义地址仍在最后。
 
-直接回车选择 DeepRouter。`DEEPROUTER_PROVIDER=wolfai`（或 `openai`、`anthropic`、`gemini`、`xai`）会在该平台出现在列表里时把它标成默认项。OpenAI 和 xAI 写入 Codex / ChatGPT（`wire_api = "responses"`，`base_url` 带 `/v1`），Anthropic/Claude 写入 Claude Code 和 Claude Desktop（`ANTHROPIC_BASE_URL` 不带 `/v1`），Google Gemini 写入 Gemini CLI（基址是源站，CLI 自己补 `/v1beta`）。这些预设会先确认令牌，不获取模型列表，模型用客户端默认。已有的 Codex 模型行会保留。只有最后一项自定义地址才会接着问网关地址。
+直接回车选择 DeepRouter。`DEEPROUTER_PROVIDER=wolfai`（或 `openai`、`anthropic`、`gemini`、`xai`）会在该平台出现在列表里时把它标成默认项。OpenAI 和 xAI 写入 Codex / ChatGPT（`wire_api = "responses"`，`base_url` 带 `/v1`），Anthropic/Claude 写入 Claude Code 和 Claude Desktop（`ANTHROPIC_BASE_URL` 不带 `/v1`），Google Gemini 写入 Antigravity CLI（基址是源站，`agy` 自己补 `/v1beta`）。这些预设会先确认令牌，不获取模型列表，模型用客户端默认。已有的 Codex 模型行会保留。只有最后一项自定义地址才会接着问网关地址。
 
 接着为每个程序问令牌。什么都不输入就回车时，打印 `令牌不能为空，请重新输入。` 再问一次。网关拒绝令牌（401、403，或返回内容说明密钥无效的 HTTP 400）时，打印网关给的原因，然后重新问。这次重新输入时按 Ctrl-D，退出码是 1，打印 `令牌被拒绝。没有写入配置。`。
 
-模型列表的第 1 项，在 Codex / ChatGPT 已经有模型时是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`，回车就选它。Claude Code、Claude Desktop 和 Gemini CLI 的第 1 项仍是不指定模型，并会删掉以前写过的模型行。Grok Build 没有这一项：列表从检测通过的模型开始，第 1 项是最新的那个，直接回车就选它，必须写入一个具体模型。其余每一项都是同时探测后有应答的模型，并标着 `（已通过测试）`。没有应答的会打印原因，例如 `已跳过 gpt-5.5：503 没有可用渠道。……`，不出现在列表里。一个都没有应答时，其它程序的列表只剩第 1 项，可以手动输入模型 id。Grok Build 这时没有编号项，必须输入模型 id，直接回车不会跳过。输入 `n` 这类既不是编号也不是模型 id 的内容会再问一次。
+模型列表的第 1 项，在 Codex / ChatGPT 已经有模型时是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`，回车就选它。Claude Code、Claude Desktop 和 Antigravity CLI 的第 1 项仍是不指定模型。前两者会删掉以前写过的模型行；Antigravity CLI 不写模型条目，也不删它设置里已有的自定义模型。Grok Build 没有这一项：列表从检测通过的模型开始，第 1 项是最新的那个，直接回车就选它，必须写入一个具体模型。其余每一项都是同时探测后有应答的模型，并标着 `（已通过测试）`。没有应答的会打印原因，例如 `已跳过 gpt-5.5：503 没有可用渠道。……`，不出现在列表里。一个都没有应答时，其它程序的列表只剩第 1 项，可以手动输入模型 id。Grok Build 这时没有编号项，必须输入模型 id，直接回车不会跳过。输入 `n` 这类既不是编号也不是模型 id 的内容会再问一次。
 
 写入前会列出将要修改的文件，并说明修改前会留下备份，撤销请运行 `deeprouter restore`。然后直接写入，不再询问 `继续写入？[Y/n]`。`deeprouter setup` 同样不询问。按 Ctrl-D 在写入之前取消，退出码是 2。令牌已经被拒绝之后再按 Ctrl-D，退出码是 1。网关的连通性测试没通过时，可以选 `1) 换一个模型`，或 `2) 撤销刚才的写入`（默认）。官方直连会先确认令牌，不做这步模型列表探测。令牌被拒绝（401、403，或密钥无效的 HTTP 400）会重新询问令牌。连不上（没有响应或超时）时说明需要能访问官方接口的网络（从中国大陆通常是海外网络），并询问 `不检查令牌，继续写入配置？[y/N]`。回答否时提示检查网络或代理后重新运行，不提 `--skip-verify`。服务器有响应时不是网络问题，不会提示需要海外网络。
 
@@ -97,7 +97,7 @@ deeprouter setup --provider gemini
 deeprouter setup --provider xai --apps codex,grok
 ```
 
-`--provider` 取 `deeprouter`、`wolfai`、`linkmesh`、`openai`、`anthropic`、`gemini` 或 `xai`。`--base-url` 只改地址，不改平台 id。环境变量 `DEEPROUTER_PROVIDER` 同样可选。`install.sh` / `install.ps1` 接受 `--provider`，并会把 `DEEPROUTER_PROVIDER` 传给后面的配置。官方预设会确认令牌，不获取模型列表。非交互连不上时需要 `--skip-verify`。不带 `--apps` 时，Anthropic/Claude 写 Claude Code 和 Claude Desktop（`ANTHROPIC_API_KEY`），Google Gemini 写 Gemini CLI，其它平台写 Codex / ChatGPT。网关上的 Claude Code 仍写 `ANTHROPIC_AUTH_TOKEN`。
+`--provider` 取 `deeprouter`、`wolfai`、`linkmesh`、`openai`、`anthropic`、`gemini` 或 `xai`。`--base-url` 只改地址，不改平台 id。环境变量 `DEEPROUTER_PROVIDER` 同样可选。`install.sh` / `install.ps1` 接受 `--provider`，并会把 `DEEPROUTER_PROVIDER` 传给后面的配置。官方预设会确认令牌，不获取模型列表。非交互连不上时需要 `--skip-verify`。不带 `--apps` 时，Anthropic/Claude 写 Claude Code 和 Claude Desktop（`ANTHROPIC_API_KEY`），Google Gemini 写 Antigravity CLI，其它平台写 Codex / ChatGPT。网关上的 Claude Code 仍写 `ANTHROPIC_AUTH_TOKEN`。
 
 写入 Codex 的 `model_provider` 和 `[model_providers.<id>]`，以及 Grok Build 的 `[model.<id>]`，用的是所选平台的 id，例如 `model_provider = "wolfai"`。再次配置会删掉以前写过的 `deeprouter`、`wolfai`、`linkmesh`、`openai-api`、`anthropic`、`gemini`、`xai`、`custom` 段。`--provider openai` 写的是 `openai-api`，不会动 Codex 自带的 `[model_providers.openai]`。其它表不动。
 
@@ -149,19 +149,21 @@ deeprouter setup --apps opencode,pi --provider wolfai \
 
 两者都支持 `openai-completions`（网关默认）、`openai-responses`、`anthropic-messages` 和 `google-generative-ai`。使用自定义网关时传入 `--provider custom --base-url URL`。两种 OpenAI 协议的基址带 `/v1`。Anthropic 协议下 OpenCode 的基址带 `/v1`，Pi 的不带版本。Gemini 的基址带 `/v1beta`，输入的模型 ID 可以省略 `models/`。此映射依据官方客户端配置规范和项目已有的地址拆分，**本批次未验证 OpenCode 或 Pi 的真实调用**。[适配器、配置路径及重载方式](../../README.zh-CN.md#opencode-和-pi-coding-cli)
 
-### Gemini CLI
+### Antigravity CLI（agy）
+
+Antigravity CLI（`agy`）是 Gemini CLI 的官方继任者，旧的 `gemini` 程序 id、`--gemini-model` 和 `--gemini-key` 已移除（使用时会报错并指引改用下面的写法）。`agy` 用官方安装脚本安装，不再是 npm：
 
 ```sh
-npm install -g @google/gemini-cli
+curl -fsSL https://antigravity.google/cli/install.sh | bash
 ```
 
-macOS 和 Linux 也可以 `brew install gemini-cli`。
+Windows 请按 https://antigravity.google 的说明安装。
 
 ```sh
-deeprouter setup --apps gemini --gemini-model gemini-2.5-pro
+deeprouter setup --apps antigravity --antigravity-model gemini-2.5-pro
 ```
 
-`GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL` 写入 shell 启动文件（Windows 是用户环境变量）。基址是网关源站，例如 `https://deeprouter.top`，不带 `/v1`。`~/.gemini/settings.json` 里会设置 `security.auth.selectedType = gemini-api-key`，选了模型时写入 `model.name`，没选时删掉它。新开一个终端后再运行 `gemini`。
+`--apps` 里也可以写别名 `agy`。`GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL` 写入 shell 启动文件（Windows 是用户环境变量）。基址是网关源站，例如 `https://deeprouter.top`，不带 `/v1`，`agy` 自己补 `/v1beta`。`~/.gemini/antigravity-cli/settings.json` 里会设置 `modelProvider = "gemini"`；选了模型时在 `customModelsConfig` 里加入该模型（`modelName` 为 `gemini-api://<模型名>`），没选时不写模型也不删已有的自定义模型。新开一个终端后再运行 `agy`。
 
 ## 测试连通性
 
@@ -169,7 +171,7 @@ deeprouter setup --apps gemini --gemini-model gemini-2.5-pro
 deeprouter test
 ```
 
-检查当前 profile 里配置过的程序：先 `GET /v1/models`，然后 Codex / ChatGPT 是 `POST /v1/responses`（`wire_api = "chat"` 时是 `POST /v1/chat/completions`），Claude Code 是 `POST /v1/messages`，Grok Build 是 `POST /v1/chat/completions`，Gemini CLI 是 `POST /v1beta/models/{model}:generateContent`。打印 HTTP 状态、首字节时间和总时间。`--json` 输出 JSON。没选模型时，用同家族里能应答的对话模型测试，并标明 `（仅用于测试，未写入配置）`。网关列表里没有这个家族的模型时，这项显示为 `已跳过`，不算失败。
+检查当前 profile 里配置过的程序：先 `GET /v1/models`，然后 Codex / ChatGPT 是 `POST /v1/responses`（`wire_api = "chat"` 时是 `POST /v1/chat/completions`），Claude Code 是 `POST /v1/messages`，Grok Build 是 `POST /v1/chat/completions`，Antigravity CLI 是 `POST /v1beta/models/{model}:generateContent`。打印 HTTP 状态、首字节时间和总时间。`--json` 输出 JSON。没选模型时，用同家族里能应答的对话模型测试，并标明 `（仅用于测试，未写入配置）`。网关列表里没有这个家族的模型时，这项显示为 `已跳过`，不算失败。
 
 ## 安装生图 Skill
 
@@ -178,7 +180,8 @@ deeprouter test
 ```sh
 deeprouter skill            # 终端里选择 1) 安装生图Skill
 deeprouter skill install    # 不提问，装到 Codex 和 Claude Code
-deeprouter skill install --apps claude-desktop,grok,gemini
+deeprouter skill install --apps claude-desktop,grok,antigravity
+deeprouter skill install --apps workbuddy
 ```
 
 默认只装 Codex 和 Claude Code，用户级目录：Codex 是 `~/.agents/skills/image-generate`（Codex CLI、IDE 插件和 ChatGPT 桌面版里的 Codex 都读这里），Claude Code 是 `~/.claude/skills/image-generate`（设置了 `CLAUDE_CONFIG_DIR` 时在它下面的 `skills`）。`--apps claude-code` 或 `--apps codex` 只装一个，`--project <目录>` 装到项目里。终端里的 `deeprouter skill` 只问装到哪些程序，然后直接装到当前用户的目录，不问安装范围，也不问 `安装？[Y/n]`；已有内容不同的文件夹仍会询问是否替换（默认不替换）。
@@ -188,10 +191,11 @@ deeprouter skill install --apps claude-desktop,grok,gemini
 | `--apps` | 程序 | 用户级 | 项目级 |
 | --- | --- | --- | --- |
 | `claude-desktop` | Claude Desktop，只用于 Code 标签页的本地会话（不含 Chat、Cowork、SSH、云端会话） | `~/.claude/skills/...`（不受 `CLAUDE_CONFIG_DIR` 影响） | `<项目>/.claude/skills/...` |
-| `grok` | Grok Build（`grok` 命令行 / TUI） | `~/.grok/skills/...`；同时选了 codex 或 gemini 时共用 `~/.agents/skills/...` | `<项目>/.grok/skills/...` |
-| `gemini` | Gemini CLI | `~/.agents/skills/...`（官方别名，不写 `.gemini/skills`） | `<项目>/.agents/skills/...` |
+| `grok` | Grok Build（`grok` 命令行 / TUI） | `~/.grok/skills/...`；同时选了 codex 时共用 `~/.agents/skills/...` | `<项目>/.grok/skills/...` |
+| `antigravity`（别名 `agy`） | Antigravity CLI（`agy`），Gemini CLI 的继任者 | `~/.gemini/config/skills/...` | `<项目>/.gemini/config/skills/...` |
+| `workbuddy` | WorkBuddy 桌面版，只装 Skill，不配置模型（本地加载未验） | `~/.workbuddy/skills/...` | `<项目>/.workbuddy/skills/...` |
 
-几个程序读同一个文件夹时只写一次，输出里会说明共用。不支持 `chatgpt`。装好后：Claude Desktop 在 Code 标签页新开本地会话，输入 `/` 查看；Grok Build 用 `/skills` 或 `grok inspect`；Gemini CLI 运行 `/skills reload`。没有在这些客户端里实际测试过识别和运行。已有的同名文件夹内容不同时不会覆盖，需要加 `--force`。
+几个程序读同一个文件夹时只写一次，输出里会说明共用。不支持 `chatgpt`。装好后：Claude Desktop 在 Code 标签页新开本地会话，输入 `/` 查看；Grok Build 用 `/skills` 或 `grok inspect`；Antigravity CLI 看不到时新开一个 `agy` 会话；WorkBuddy 重启应用或新开一个对话，在技能列表里查看。没有在这些客户端里实际测试过识别和运行。已有的同名文件夹内容不同时不会覆盖，需要加 `--force`。
 
 1.0.5 及更早版本的文件夹叫 `deeprouter-image-api`，现在改名为 `image-generate`。旧文件夹没有改动过（和 deeprouter 装过的版本逐字节一致）时，安装会换成 `image-generate` 并删除旧文件夹；改动过、多了文件或是符号链接的旧文件夹会原样保留，不会删除（加 `--force` 也不会），也不会在旁边再装一份 `image-generate`，以免同一个 Skill 出现两次。这时输出会提示保留了哪个文件夹，请自行处理后重新安装。
 
@@ -201,7 +205,7 @@ Skill 文件内置在 deeprouter 里，安装不联网、不调用生图接口�
 
 运行 `deeprouter`，在程序列表里选 `8) 生图Skill`。单选时不走程序配置；和程序一起选（如 `1,8`）时先照常配置程序，再进入下面的步骤。生图的地址、令牌和模型单独保存，不会替换程序的令牌，也不需要先配置程序：
 
-1. 为当前用户（所有项目）安装或更新 Skill，不问安装范围，也不问 `安装？[Y/n]`。装到同一列表里选的程序；只选 `8` 时问 `程序 [1,2]：`（直接回车装 Codex 和 Claude Code，3 到 5 是可选的 Claude Desktop、Grok Build、Gemini CLI）。已有内容不同的文件夹仍会询问是否替换（默认不替换）。装到单个项目请用 `deeprouter skill install --project 目录`。
+1. 为当前用户（所有项目）安装或更新 Skill，不问安装范围，也不问 `安装？[Y/n]`。装到同一列表里选的程序；只选 `8` 时问 `程序 [1,2]：`（直接回车装 Codex 和 Claude Code，3 到 8 是可选的 Claude Desktop、Grok Build、Antigravity CLI、OpenCode、Pi Coding CLI、WorkBuddy）。已有内容不同的文件夹仍会询问是否替换（默认不替换）。装到单个项目请用 `deeprouter skill install --project 目录`。
 2. 选生图接口地址（`地址 [1]: `）：`1) DeepRouter https://deeprouter.top`（默认）、`2) WolfAI https://wolfai.top`、`3) LinkMesh https://www.linkmesh.org`、`4) 自定义网关地址`。官方接口（OpenAI、Anthropic、Gemini、xAI）不在这个列表里。自定义地址必须以 `https://` 开头，不能带用户名或密码、`?` 或 `#`；末尾的 `/v1` 或 `/v1beta` 会去掉，不会重复。选好后会显示令牌只会发送到哪个主机。
 3. 输入令牌（不显示）。和程序配置一样：这个地址已有当前令牌时，提示里显示打码后的令牌，直接回车沿用；没有时直接回车会提示 `令牌不能为空，请重新输入。`。输入新令牌只保存给生图Skill。别的平台或别的自定义主机的令牌不会被沿用。
 4. 选择协议和模型。输完令牌后，`deeprouter` 向选定的地址免费查询模型列表。DeepRouter 兼容网关使用 `GET /v1/models` 和 `Authorization: Bearer`。通过自定义 HTTPS 地址填写 Google 官方主机 `generativelanguage.googleapis.com` 时，使用 `GET /v1beta/models` 和 `x-goog-api-key`，只读取第一页。按 `0` 返回时，同一组地址和令牌会复用列表。

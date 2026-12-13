@@ -243,7 +243,6 @@ func (s *skillSuite) env(home string, over map[string]string) []string {
 		"CLAUDE_CONFIG_DIR": "",
 		"CODEX_HOME":        "",
 		"GROK_HOME":         "",
-		"GEMINI_CLI_HOME":   "",
 		"DEEPROUTER_LANG":   "en",
 		// Every run starts with no image address or key in the environment.
 		"DEEPROUTER_API_KEY":        "",
@@ -859,22 +858,24 @@ func (s *skillSuite) pty(t *testing.T) {
 		home := t.TempDir()
 		r := s.runPTY(sc, home, "", []ptyStep{menu, programs})
 		sc.check("exit 0", r.Exit == 0, fmt.Sprint(r.Exit))
-		for _, row := range []string{"1) Codex ", "2) Claude Code ", "3) Claude Desktop  local sessions in the Code tab only", "4) Grok Build ", "5) Gemini CLI ", "6) OpenCode ", "7) Pi Coding CLI ", "ChatGPT Chat/Work local Skill loading is unverified", "Press Enter for Codex and Claude Code (1,2)"} {
+		for _, row := range []string{"1) Codex ", "2) Claude Code ", "3) Claude Desktop   local sessions in the Code tab only", "4) Grok Build ", "5) Antigravity CLI ", "6) OpenCode ", "7) Pi Coding CLI ", "ChatGPT Chat/Work local Skill loading is unverified", "Press Enter for Codex and Claude Code (1,2)"} {
 			sc.check("menu shows "+row, strings.Contains(r.Transcript, row), "")
 		}
 		sc.check("Enter installed Claude Code and Codex", treeDiff(skillDir(home, ".claude")) == "" && treeDiff(skillDir(home, ".agents")) == "", "")
 		sc.check("Enter did not write .grok or .gemini", !exists(filepath.Join(home, ".grok")) && !exists(filepath.Join(home, ".gemini")), "")
 	})
 	t.Run("S12g_shared_user", func(t *testing.T) {
-		sc := s.scenario(t, "S12g", "PTY: Codex + Grok Build + Gemini CLI, user level, one shared folder")
+		sc := s.scenario(t, "S12g", "PTY: Codex + Grok Build + Antigravity CLI, user level, shared .agents folder plus agy's own folder")
 		home := t.TempDir()
 		r := s.runPTY(sc, home, "", []ptyStep{menu, {"Programs [1,2]: ", "1,4,5\r"}})
 		sc.check("exit 0", r.Exit == 0, fmt.Sprint(r.Exit))
 		sc.check("one .agents tree equals embed", treeDiff(skillDir(home, ".agents")) == "", treeDiff(skillDir(home, ".agents")))
-		sc.check("no second copy in .grok, nothing in .gemini", !exists(filepath.Join(home, ".grok")) && !exists(filepath.Join(home, ".gemini")), "")
-		sc.check("write list names the shared folder once", strings.Count(r.Transcript, "Codex, Grok Build, Gemini CLI ~/.agents/skills/"+imageskill.Name) == 2, "")
-		sc.check("share hint shown", strings.Contains(r.Transcript, "Shared folder: Codex, Grok Build, Gemini CLI") && strings.Contains(r.Transcript, "Grok Build also discovers user Skills in ~/.agents/skills"), "")
-		sc.check("official reload hints shown", strings.Contains(r.Transcript, "grok inspect") && strings.Contains(r.Transcript, "/skills reload"), "")
+		sc.check("agy tree in ~/.gemini/config/skills equals embed", treeDiff(skillDir(home, ".gemini/config")) == "", treeDiff(skillDir(home, ".gemini/config")))
+		sc.check("no second copy in .grok, no agy config written", !exists(filepath.Join(home, ".grok")) && !exists(filepath.Join(home, ".gemini", "antigravity-cli")), "")
+		sc.check("write list names the shared folder once", strings.Count(r.Transcript, "Codex, Grok Build ~/.agents/skills/"+imageskill.Name) == 2, "")
+		sc.check("agy folder listed on its own", strings.Contains(r.Transcript, "Antigravity CLI  ~/.gemini/config/skills/"+imageskill.Name), "")
+		sc.check("share hint shown", strings.Contains(r.Transcript, "Shared folder: Codex, Grok Build") && strings.Contains(r.Transcript, "Grok Build also discovers user Skills in ~/.agents/skills"), "")
+		sc.check("official reload hints shown", strings.Contains(r.Transcript, "grok inspect") && strings.Contains(r.Transcript, "start a new agy session"), "")
 	})
 	t.Run("S12h_project_flag_desktop_grok", func(t *testing.T) {
 		sc := s.scenario(t, "S12h", "skill install --project DIR --apps claude-desktop,grok: one project, HOME untouched")
@@ -1092,7 +1093,7 @@ func (s *skillSuite) realHomeSnapshot() map[string]string {
 	} else {
 		out[cfg] = "absent"
 	}
-	for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini"} {
+	for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini/config"} {
 		p := skillDir(s.realHome, hidden)
 		if !exists(p) {
 			out[p] = "absent"
@@ -1125,7 +1126,7 @@ const skillMockBoundary = "Mock boundary: no real network, no real billing, no r
 	"(S17 runs use their own local deny proxy, which refuses the image model step's GET /v1/models to a preset or example host and records it). " +
 	"The installed deeprouter_image.py is imported and driven through main(argv); only OPENER (an in-process fake HTTP opener) is replaced, and socket connect/getaddrinfo are made to fail. " +
 	"check_result_url, redact, NoRedirect and the header-less result GET run unchanged. " +
-	"This does not prove a live 403 from a real result host (e.g. download.xmimage2.cc.cd), and does not prove Claude Code, Codex, Claude Desktop, Grok Build, or Gemini CLI will discover the Skill; " +
+	"This does not prove a live 403 from a real result host (e.g. download.xmimage2.cc.cd), and does not prove Claude Code, Codex, Claude Desktop, Grok Build, or Antigravity CLI will discover the Skill; " +
 	"S19 and S12f-S12j only show the folders land in the documented locations. " +
 	"Run on Linux only."
 
@@ -1191,7 +1192,7 @@ func (s *skillSuite) finish(t *testing.T) {
 	write()
 }
 
-// newTargets installs Claude Desktop, Grok Build, and Gemini CLI from the
+// newTargets installs Claude Desktop, Grok Build, and Antigravity CLI from the
 // command line and checks only the documented folders were written.
 func (s *skillSuite) newTargets(t *testing.T) {
 	type tc struct {
@@ -1201,12 +1202,12 @@ func (s *skillSuite) newTargets(t *testing.T) {
 	}
 	for _, c := range []tc{
 		{"S19a", "claude-desktop", false, []string{".claude"}},
-		{"S19b", "gemini", false, []string{".agents"}},
+		{"S19b", "antigravity", false, []string{".gemini/config"}},
 		{"S19c", "grok", false, []string{".grok"}},
 		{"S19d", "grok,codex", false, []string{".agents"}},
-		{"S19e", "codex,claude-code,claude-desktop,grok,gemini", false, []string{".agents", ".claude"}},
+		{"S19e", "codex,claude-code,claude-desktop,grok,agy", false, []string{".agents", ".claude", ".gemini/config"}},
 		{"S19f", "grok,codex", true, []string{".agents", ".grok"}},
-		{"S19g", "claude-desktop,gemini,grok", true, []string{".agents", ".claude", ".grok"}},
+		{"S19g", "claude-desktop,antigravity,grok", true, []string{".claude", ".gemini/config", ".grok"}},
 		{"S19h", "opencode,pi", false, []string{".config/opencode", ".pi/agent"}},
 		{"S19i", "opencode,pi", true, []string{".opencode", ".pi"}},
 		{"S19j", "codex,opencode,pi", true, []string{".agents"}},
@@ -1216,13 +1217,13 @@ func (s *skillSuite) newTargets(t *testing.T) {
 			home, proj := t.TempDir(), t.TempDir()
 			// Program config that must not change.
 			conf := map[string]string{
-				".claude/settings.json":           `{"env":{"ANTHROPIC_AUTH_TOKEN":"` + skillE2EKey + `"}}`,
-				".codex/config.toml":              "model = \"x\"\n",
-				".grok/config.toml":               "[skills]\n",
-				".gemini/settings.json":           "{}\n",
-				".config/opencode/opencode.jsonc": "{/* untouched */}\n",
-				".pi/agent/models.json":           "{}\n",
-				".deeprouter/image-skill.json":    `{"unused":"` + skillE2EKey + `"}`,
+				".claude/settings.json":                 `{"env":{"ANTHROPIC_AUTH_TOKEN":"` + skillE2EKey + `"}}`,
+				".codex/config.toml":                    "model = \"x\"\n",
+				".grok/config.toml":                     "[skills]\n",
+				".gemini/antigravity-cli/settings.json": "{}\n",
+				".config/opencode/opencode.jsonc":       "{/* untouched */}\n",
+				".pi/agent/models.json":                 "{}\n",
+				".deeprouter/image-skill.json":          `{"unused":"` + skillE2EKey + `"}`,
 			}
 			for rel, body := range conf {
 				p := filepath.Join(home, filepath.FromSlash(rel))
@@ -1243,7 +1244,7 @@ func (s *skillSuite) newTargets(t *testing.T) {
 			}
 			r := s.run(sc, home, "", nil, "", args...)
 			sc.check("exit 0", r.Exit == 0, fmt.Sprint(r.Exit))
-			for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini", ".opencode", ".pi", ".config/opencode", ".pi/agent"} {
+			for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini/config", ".opencode", ".pi", ".config/opencode", ".pi/agent"} {
 				want := false
 				for _, w := range c.want {
 					want = want || w == hidden
@@ -1255,7 +1256,7 @@ func (s *skillSuite) newTargets(t *testing.T) {
 				}
 			}
 			if c.project {
-				for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini", ".opencode", ".pi", ".config/opencode", ".pi/agent"} {
+				for _, hidden := range []string{".claude", ".agents", ".grok", ".gemini/config", ".opencode", ".pi", ".config/opencode", ".pi/agent"} {
 					sc.check("HOME "+hidden+" Skill not written", !exists(skillDir(home, hidden)), "")
 				}
 			}

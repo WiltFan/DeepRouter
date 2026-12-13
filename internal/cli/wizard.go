@@ -321,9 +321,9 @@ gatewayStep:
 		fmt.Fprintln(stderr, rolledBackLine())
 		return 1, err
 	}
-	printSetup(e, prof, report, req.TouchClaude, req.TouchCodex, req.TouchShell || req.TouchGemini, false)
+	printSetup(e, prof, report, req.TouchClaude, req.TouchCodex, req.TouchShell || req.TouchAntigravity, false)
 
-	if !provider.IsOfficial(providerID) && (req.TouchCodex || req.TouchClaude || req.TouchDesktop || req.TouchGrok || req.TouchGemini) {
+	if !provider.IsOfficial(providerID) && (req.TouchCodex || req.TouchClaude || req.TouchDesktop || req.TouchGrok || req.TouchAntigravity) {
 		fmt.Fprintln(stdout)
 		ep, probeReport, err := probeTarget(s.probeTargetFor(prof, req), 30*time.Second)
 		if err != nil {
@@ -638,13 +638,13 @@ func (s *session) profile(choices []choice) (store.Profile, apply.Request) {
 			if c.key != prof.APIKey {
 				prof.GrokKey = c.key
 			}
-		case apps.Gemini:
-			req.TouchGemini = true
-			req.SetGeminiModel, req.ClearGeminiModel = set, c.clear
-			prof.GeminiModel = c.model
-			req.GeminiKey = c.key
+		case apps.Antigravity:
+			req.TouchAntigravity = true
+			req.SetAntigravityModel, req.ClearAntigravityModel = set, c.clear
+			prof.AntigravityModel = c.model
+			req.AntigravityKey = c.key
 			if c.key != prof.APIKey {
-				prof.GeminiKey = c.key
+				prof.AntigravityKey = c.key
 			}
 		case apps.OpenCode:
 			req.TouchOpenCode = true
@@ -888,7 +888,7 @@ func chooseProgramsExample(zh bool) string {
 	return "Example: 1,2"
 }
 
-func readGeminiKey(e env) string {
+func readAntigravityKey(e env) string {
 	if e.userEnv {
 		st := userenv.Active()
 		if st == nil {
@@ -997,9 +997,9 @@ func existingAppKey(e env, id apps.ID, providerID, baseURL string) string {
 		candidates = append(candidates, readCodexKeyFor(e.layout.CodexPath, prov, baseURL))
 	case apps.Grok:
 		candidates = append(candidates, readGrokKeyFor(e.layout.GrokPath, prov, baseURL))
-	case apps.Gemini:
+	case apps.Antigravity:
 		if prov == provider.Default().ID {
-			candidates = append(candidates, readGeminiKey(e))
+			candidates = append(candidates, readAntigravityKey(e))
 		}
 	}
 	if p, ok := e.activeProfile(); ok && provider.SameKeySource(p.Provider, p.BaseURL, prov, baseURL) {
@@ -1580,7 +1580,7 @@ func readLine(in *bufio.Reader, stderr io.Writer, label string) (string, error) 
 
 func printNextSteps(e env, req apply.Request) {
 	fmt.Fprintln(e.stdout, ui("\nNext:", "\n接下来："))
-	if req.TouchShell || req.TouchGemini {
+	if req.TouchShell || req.TouchAntigravity {
 		if e.userEnv {
 			fmt.Fprintln(e.stdout, ui("Open a new terminal to pick up the user environment variables.", "打开一个新终端以使用用户环境变量。"))
 		} else {
@@ -1596,10 +1596,10 @@ func printNextSteps(e env, req apply.Request) {
 	if req.TouchGrok {
 		fmt.Fprintln(e.stdout, cliRunLine(false, "grok"))
 	}
-	if req.TouchGemini {
-		fmt.Fprintln(e.stdout, cliRunLine(false, "gemini"))
+	if req.TouchAntigravity {
+		fmt.Fprintln(e.stdout, cliRunLine(false, "agy"))
 	}
-	if line := reopenHint(req.TouchCodex, req.TouchDesktop, req.TouchShell || req.TouchGemini); line != "" {
+	if line := reopenHint(req.TouchCodex, req.TouchDesktop, req.TouchShell || req.TouchAntigravity); line != "" {
 		fmt.Fprintln(e.stdout, line)
 	}
 	if req.TouchGrok {
@@ -1665,28 +1665,28 @@ func probeOne(baseURL, key, family, wire, id string) gateway.Check {
 
 func wizardProbeTarget(prof store.Profile, req apply.Request) target {
 	return target{
-		name:         prof.Name,
-		label:        prof.Label,
-		baseURL:      prof.BaseURL,
-		key:          prof.APIKey,
-		claudeModel:  prof.ClaudeModel,
-		codexModel:   prof.CodexModel,
-		desktopModel: prof.DesktopModel,
-		grokModel:    prof.GrokModel,
-		geminiModel:  prof.GeminiModel,
-		claudeKey:    prof.ClaudeKey,
-		codexKey:     prof.CodexKey,
-		desktopKey:   prof.DesktopKey,
-		grokKey:      prof.GrokKey,
-		geminiKey:    prof.GeminiKey,
-		codexWire:    prof.WireAPI,
-		scoped:       true,
-		probeModels:  req.TouchCodex,
-		probeChat:    req.TouchCodex,
-		probeGrok:    req.TouchGrok,
-		probeClaude:  req.TouchClaude,
-		probeDesktop: req.TouchDesktop,
-		probeGemini:  req.TouchGemini,
+		name:             prof.Name,
+		label:            prof.Label,
+		baseURL:          prof.BaseURL,
+		key:              prof.APIKey,
+		claudeModel:      prof.ClaudeModel,
+		codexModel:       prof.CodexModel,
+		desktopModel:     prof.DesktopModel,
+		grokModel:        prof.GrokModel,
+		antigravityModel: prof.AntigravityModel,
+		claudeKey:        prof.ClaudeKey,
+		codexKey:         prof.CodexKey,
+		desktopKey:       prof.DesktopKey,
+		grokKey:          prof.GrokKey,
+		antigravityKey:   prof.AntigravityKey,
+		codexWire:        prof.WireAPI,
+		scoped:           true,
+		probeModels:      req.TouchCodex,
+		probeChat:        req.TouchCodex,
+		probeGrok:        req.TouchGrok,
+		probeClaude:      req.TouchClaude,
+		probeDesktop:     req.TouchDesktop,
+		probeAntigravity: req.TouchAntigravity,
 	}
 }
 
@@ -1775,7 +1775,7 @@ func (s *session) repromptFailed(prof *store.Profile, req *apply.Request, report
 		case "grok":
 			add(apps.Grok, req.TouchGrok)
 		case "generateContent":
-			add(apps.Gemini, req.TouchGemini)
+			add(apps.Antigravity, req.TouchAntigravity)
 		case "messages":
 			add(apps.ClaudeCode, req.TouchClaude)
 			add(apps.ClaudeDesktop, req.TouchDesktop)
@@ -1784,7 +1784,7 @@ func (s *session) repromptFailed(prof *store.Profile, req *apply.Request, report
 			add(apps.ClaudeCode, req.TouchClaude)
 			add(apps.ClaudeDesktop, req.TouchDesktop)
 			add(apps.Grok, req.TouchGrok)
-			add(apps.Gemini, req.TouchGemini)
+			add(apps.Antigravity, req.TouchAntigravity)
 		}
 	}
 	var changed []string
@@ -1831,9 +1831,9 @@ func (s *session) repromptFailed(prof *store.Profile, req *apply.Request, report
 		case apps.Grok:
 			prof.GrokModel = model
 			req.SetGrokModel, req.ClearGrokModel = set, clear
-		case apps.Gemini:
-			prof.GeminiModel = model
-			req.SetGeminiModel, req.ClearGeminiModel = set, clear
+		case apps.Antigravity:
+			prof.AntigravityModel = model
+			req.SetAntigravityModel, req.ClearAntigravityModel = set, clear
 		}
 		if model == "" {
 			changed = append(changed, ui(
@@ -1890,7 +1890,24 @@ func zhProgramNote(info apps.Info) string {
 	}
 }
 
+// removedProgramError is the bilingual message for a dropped program id
+// (the old "gemini" Gemini CLI host), pointing at antigravity/agy. Other
+// errors pass through unchanged.
+func removedProgramError(err error) error {
+	var removed *apps.RemovedIDError
+	if !errors.As(err, &removed) {
+		return err
+	}
+	return fmt.Errorf("%s", ui(
+		fmt.Sprintf("program %q was removed: Gemini CLI is replaced by Antigravity CLI. Use \"antigravity\" (alias \"agy\") instead.", removed.Name),
+		fmt.Sprintf("程序 %q 已移除：Gemini CLI 已由 Antigravity CLI 取代，请改用 \"antigravity\"（别名 \"agy\"）。", removed.Name),
+	))
+}
+
 func programSelectError(err error) string {
+	if r := removedProgramError(err); r != err {
+		return r.Error()
+	}
 	msg := err.Error()
 	if !promptLocaleZH() {
 		return msg

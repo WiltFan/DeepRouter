@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
@@ -12,16 +13,20 @@ func TestParseSelection(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 	got, err = ParseSelection("4,1", false)
-	if err != nil || len(got) != 2 || got[0] != Grok || got[1] != Codex {
+	if err != nil || len(got) != 2 || got[0] != Antigravity || got[1] != Codex {
 		t.Fatalf("%v %v", got, err)
+	}
+	got, err = ParseSelection("7", false)
+	if err != nil || len(got) != 1 || got[0] != Grok {
+		t.Fatalf("option 7: %v %v", got, err)
 	}
 	got, err = ParseSelection("grok, claude-desktop", false)
 	if err != nil || got[0] != Grok || got[1] != ClaudeDesktop {
 		t.Fatalf("%v %v", got, err)
 	}
-	got, err = ParseSelection("5", false)
-	info, ok := ByID(Gemini)
-	if err != nil || got[0] != Gemini || !ok || !info.Writable || info.ModelKind != "gemini" {
+	got, err = ParseSelection("4", false)
+	info, ok := ByID(Antigravity)
+	if err != nil || got[0] != Antigravity || !ok || !info.Writable || info.ModelKind != "gemini" || info.Title != "Antigravity CLI" {
 		t.Fatalf("%v writable %v kind %s", got, info.Writable, info.ModelKind)
 	}
 	if _, err := ParseSelection("9", false); err == nil {
@@ -38,8 +43,8 @@ func TestParseSelection(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0] != Codex || got[1] != ClaudeCode {
 		t.Fatalf("full-width space: %v %v", got, err)
 	}
-	got, err = ParseSelectionOr("", []ID{ClaudeCode, Gemini})
-	if err != nil || len(got) != 2 || got[0] != ClaudeCode || got[1] != Gemini {
+	got, err = ParseSelectionOr("", []ID{ClaudeCode, Antigravity})
+	if err != nil || len(got) != 2 || got[0] != ClaudeCode || got[1] != Antigravity {
 		t.Fatalf("custom default: %v %v", got, err)
 	}
 }
@@ -87,7 +92,7 @@ func TestCodexPickerLine(t *testing.T) {
 	if got := FormatPickerLine(1, info); got != want {
 		t.Fatalf("%q", got)
 	}
-	order := []ID{Codex, ClaudeCode, ClaudeDesktop, Gemini, OpenCode, Pi, Grok, WorkBuddy}
+	order := []ID{Codex, ClaudeCode, ClaudeDesktop, Antigravity, OpenCode, Pi, Grok, WorkBuddy}
 	cat := Catalog()
 	if len(cat) != len(order) {
 		t.Fatalf("catalog %d", len(cat))
@@ -99,22 +104,51 @@ func TestCodexPickerLine(t *testing.T) {
 	}
 }
 
+func TestAntigravityAliasAndRemovedGeminiID(t *testing.T) {
+	got, err := ParseSelection("agy", false)
+	if err != nil || len(got) != 1 || got[0] != Antigravity {
+		t.Fatalf("%v %v", got, err)
+	}
+	got, err = ParseSelection("antigravity, AGY", false)
+	if err != nil || len(got) != 1 || got[0] != Antigravity {
+		t.Fatalf("alias dedupe: %v %v", got, err)
+	}
+	for _, old := range []string{"gemini", "gemini-cli", "GEMINI"} {
+		_, err := ParseSelection(old, false)
+		var removed *RemovedIDError
+		if !errors.As(err, &removed) {
+			t.Fatalf("%q: %v", old, err)
+		}
+	}
+	if _, err := ParseSelection("nope", false); errors.As(err, new(*RemovedIDError)) || !strings.Contains(err.Error(), "unknown program") {
+		t.Fatalf("unknown id changed: %v", err)
+	}
+	// The platform preset id and model names are not program ids.
+	if _, ok := ByID("gemini"); ok {
+		t.Fatal("gemini still a program")
+	}
+	info, ok := ByID(Antigravity)
+	if !ok || !strings.Contains(info.Note, ".gemini/antigravity-cli/settings.json") {
+		t.Fatalf("%+v", info)
+	}
+}
+
 func TestInstallHelpPlatforms(t *testing.T) {
 	for _, platform := range []string{"windows", "linux", "darwin"} {
 		_, pi, _ := installHelp(Pi, platform)
 		_, openCode, _ := installHelp(OpenCode, platform)
-		_, gemini, _ := installHelp(Gemini, platform)
+		_, antigravity, _ := installHelp(Antigravity, platform)
 		_, claude, _ := installHelp(ClaudeCode, platform)
 		_, grok, _ := installHelp(Grok, platform)
 		if pi[1] != "npm install -g --ignore-scripts @earendil-works/pi-coding-agent" || openCode[0] != "npm install -g @opencode/cli" {
 			t.Fatal(pi, openCode)
 		}
 		if platform == "windows" {
-			if !strings.Contains(pi[0], "install.ps1") || !strings.Contains(claude[0], "install.ps1") || !strings.Contains(grok[0], "install.ps1") || len(gemini) != 1 {
-				t.Fatal(platform, pi, claude, grok, gemini)
+			if !strings.Contains(pi[0], "install.ps1") || !strings.Contains(claude[0], "install.ps1") || !strings.Contains(grok[0], "install.ps1") || len(antigravity) != 1 || !strings.Contains(antigravity[0], "antigravity.google") {
+				t.Fatal(platform, pi, claude, grok, antigravity)
 			}
-		} else if !strings.Contains(pi[0], "install.sh") || !strings.Contains(claude[0], "install.sh") || !strings.Contains(grok[0], "install.sh") || len(gemini) != 2 {
-			t.Fatal(platform, pi, claude, grok, gemini)
+		} else if !strings.Contains(pi[0], "install.sh") || !strings.Contains(claude[0], "install.sh") || !strings.Contains(grok[0], "install.sh") || len(antigravity) != 1 || !strings.Contains(antigravity[0], "antigravity.google/cli/install.sh") {
+			t.Fatal(platform, pi, claude, grok, antigravity)
 		}
 	}
 }

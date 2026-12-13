@@ -9,7 +9,7 @@ Anthropic 接口的 API 网关。
 
 在终端里不带参数运行时，直接进入交互式配置：先选要配置的程序，再选这些
 程序使用的平台（网关）。程序列表是 1) Codex / ChatGPT、2) Claude Code、
-3) Claude Desktop、4) Gemini CLI、5) OpenCode、6) Pi Coding CLI、
+3) Claude Desktop、4) Antigravity CLI、5) OpenCode、6) Pi Coding CLI、
 7) Grok Build，最后是可选的 8) 生图Skill。
 直接回车只配置 Codex / ChatGPT；多选示例 1,2（英文逗号、
 中文逗号、顿号或空格都可以分隔）。平台列表始终包含 DeepRouter、WolfAI 和
@@ -51,7 +51,7 @@ LinkMesh。官方接口只在每个选中的程序都能使用时才出现，自
 地址、令牌、协议和模型写入 ~/.deeprouter/image-skill.json（权限
 0600，没有加密），不会替换程序的令牌，也不需要先配置程序。不改动其他程序的配置。
 保存不需要联网，也不做任何检查。
-图片、视频、音频、向量和审核模型不会出现在模型列表里。Gemini CLI 使用
+图片、视频、音频、向量和审核模型不会出现在模型列表里。Antigravity CLI（agy）使用
 网关的 generateContent 接口。
 
 命令：
@@ -83,7 +83,7 @@ const setupHelpZH = `用法：deeprouter setup [参数]
 
 写入一个网关配置。不带 --apps 时写入该平台的默认程序：Codex / ChatGPT，
 但 Anthropic/Claude 默认写 Claude Code 和 Claude Desktop，Google Gemini
-默认写 Gemini CLI。--claude-only 写入 Claude Code 和 Claude Desktop。再次运行
+默认写 Antigravity CLI。--claude-only 写入 Claude Code 和 Claude Desktop。再次运行
 setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模型没有通过测试请求时，
 直接退出，不写入任何文件。没有传模型参数的程序不写入模型，客户端使用自己的
 默认模型；确认令牌时可能临时用一个能用的模型发请求，这个模型不会写入配置。
@@ -109,9 +109,10 @@ setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模�
                          令牌被拒绝时仍然不写入，退出码是 1。
   --profile NAME         配置名称（默认：当前配置，或 default）
   --label TEXT           配置的标签
-  --apps LIST            codex、claude-code、claude-desktop、gemini、opencode、pi、grok。
+  --apps LIST            codex、claude-code、claude-desktop、antigravity（别名 agy）、
+                         opencode、pi、grok。
                          只写入列出的程序。不带 --apps 时写该平台的默认程序。
-                         只有 Gemini CLI 的环境变量会写入 shell 启动文件。
+                         只有 Antigravity CLI 的环境变量会写入 shell 启动文件。
   --claude-model ID      Claude Code 的 ANTHROPIC_MODEL。
                          "default" 会删除它，使用客户端默认。
   --claude-desktop-model ID
@@ -120,8 +121,9 @@ setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模�
   --codex-model ID       Codex / ChatGPT 的模型。"default" 会删除它。
   --grok-model ID        Grok Build 的模型 id。在网关上省略它时，写入检测通过的
                          最新模型。不能传 "default"。官方预设在省略它时仍不写模型。
-  --gemini-model ID      Gemini CLI 设置里的 model.name。"default" 会删除它，
-                         让 Gemini CLI 使用自己的默认模型。
+  --antigravity-model ID 写入 Antigravity CLI 设置 customModels 的模型 id。
+                         "default" 不写入任何模型，agy 保留自己的模型列表。
+                         已有的自定义模型不会被删除。
   --claude-code-key KEY  Claude Code 的令牌。默认同 --api-key。
   --claude-desktop-key KEY
   --codex-key KEY
@@ -132,16 +134,16 @@ setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模�
   --pi-protocol NAME        Pi 的协议。
   --opencode-key KEY     OpenCode 令牌，默认同 --api-key。
   --pi-key KEY           Pi 令牌，默认同 --api-key。
-  --gemini-key KEY       写入 GEMINI_API_KEY 的令牌。默认同 --api-key。
+  --antigravity-key KEY  写入 GEMINI_API_KEY 的令牌。默认同 --api-key。
   --codex-wire-api KIND  responses（唯一可用的值；chat 会被拒绝）
   --claude-only          不修改 Codex / ChatGPT
   --codex-only           不修改 Claude Code 或 Claude Desktop
-  --no-shell             为兼容旧脚本保留。setup 只为 Gemini CLI 修改 shell 启动文件。
-  --install-clis         为要配置的程序安装缺少的 npm 命令行工具（claude、codex、
-                         gemini）。Grok Build 和 Claude Desktop 用各自的安装程序。
+  --no-shell             为兼容旧脚本保留。setup 只为 Antigravity CLI 修改 shell 启动文件。
+  --install-clis         为要配置的程序安装缺少的 npm 命令行工具（claude、codex）。
+                         Grok Build、Antigravity CLI 和 Claude Desktop 用各自的安装程序。
                          不传这个参数就不会安装任何东西。
-  --shell KIND           Gemini CLI 环境变量的 shell 语法：bash、zsh、fish 或 powershell
-  --rc-file PATH         写入 Gemini CLI 环境变量的启动文件。在 Windows 上传入它
+  --shell KIND           Antigravity CLI 环境变量的 shell 语法：bash、zsh、fish 或 powershell
+  --rc-file PATH         写入 Antigravity CLI 环境变量的启动文件。在 Windows 上传入它
                          就不使用用户环境变量（HKCU\Environment）。
 
 令牌依次从 --api-key、--api-key-stdin、这个网关已保存的配置、
@@ -162,14 +164,14 @@ Grok Build 读取 ~/.grok/config.toml（$GROK_HOME/config.toml）。setup 写入
 api_backend = chat_completions。小节 id 与 --provider 一致（默认 deeprouter）。
 Codex / ChatGPT 的命令行和桌面版共用 config.toml，桌面版没有单独的文件。
 
-Gemini CLI 从环境变量（shell 启动文件，或 Windows 上的 HKCU\Environment）读取
-GEMINI_API_KEY 和 GOOGLE_GEMINI_BASE_URL。这个地址是网关根地址：@google/genai
-会自己拼接 /v1beta/models/{model}:generateContent，所以值是
-https://deeprouter.top，不带 /v1。~/.gemini/settings.json
-（$GEMINI_CLI_HOME/.gemini/settings.json）会写入
-security.auth.selectedType = gemini-api-key；选了模型时还会写入 model.name。
-文件里的其他设置保持不变。除 localhost、127.0.0.1 和 [::1] 外，Gemini CLI
-要求使用 HTTPS。
+Antigravity CLI（agy，Gemini CLI 的继任者）从环境变量（shell 启动文件，或
+Windows 上的 HKCU\Environment）读取 GEMINI_API_KEY 和 GOOGLE_GEMINI_BASE_URL。
+这个地址是网关根地址：agy 会自己拼接 /v1beta/models/{model}:generateContent，
+所以值是 https://deeprouter.top，不带 /v1。~/.gemini/antigravity-cli/settings.json
+会写入 modelProvider = "gemini"；选了模型时还会在 customModelsConfig 里加入该模型
+（modelName 为 gemini-api://<模型>）。文件里的其他设置和其他自定义模型保持不变。
+旧的 "gemini" 程序 id 以及 --gemini-model、--gemini-key 已移除，请改用
+antigravity（别名 agy）、--antigravity-model 和 --antigravity-key。
 
 OpenCode 和 Pi 可以选择预设或用 --provider custom --base-url URL 指定地址，
 再分别选择协议及模型。网关默认使用 openai-completions。openai-completions
@@ -189,7 +191,7 @@ Work 模式也可能使用这套配置。兼容性尚未在所有客户端版本
 const testHelpZH = `用法：deeprouter test [参数]
 
 调用 GET /v1/models、一个 1 token 的对话请求，以及一个 1 token 的 Anthropic
-messages 请求。配置了 Gemini CLI 时，还会用 x-goog-api-key 调用
+messages 请求。配置了 Antigravity CLI 时，还会用 x-goog-api-key 调用
 POST /v1beta/models/{model}:generateContent。
 输出 HTTP 状态、首字节时间和总耗时。没有设置模型的程序会临时用一个
 能用的模型测试，这个模型不会写入配置。
@@ -231,7 +233,7 @@ const switchHelpZH = `用法：deeprouter switch [参数]
   --claude-desktop-model ID  或 "default"
   --codex-model ID           或 "default"
   --grok-model ID            模型 id。不能使用 "default"
-  --gemini-model ID          或 "default"
+  --antigravity-model ID          或 "default"
   --opencode-model ID        OpenCode 的具体模型 ID
   --pi-model ID              Pi 的具体模型 ID
   --opencode-protocol NAME
@@ -332,14 +334,14 @@ recover 不读取令牌，也不读取配置文件。
                    是 Claude Code 的设置，不改变这个位置）
                    <项目>/.claude/skills/image-generate
   grok             Grok Build（grok 命令行 / TUI）。不含 Grok 聊天。
-                   ~/.grok/skills/image-generate；同时选了 codex 或
-                   gemini 时改用共用的 ~/.agents/skills（Grok Build 也读取
+                   ~/.grok/skills/image-generate；同时选了 codex 时
+                   改用共用的 ~/.agents/skills（Grok Build 也读取
                    那里的用户级 Skill）
                    <项目>/.grok/skills/image-generate
-  gemini           Gemini CLI。不含 Gemini 应用。
-                   ~/.agents/skills/image-generate（官方别名目录；
-                   不写 ~/.gemini/skills）
-                   <项目>/.agents/skills/image-generate
+  antigravity      Antigravity CLI（agy），Gemini CLI 的继任者。别名：agy。
+                   不与 codex 共用目录。
+                   ~/.gemini/config/skills/image-generate
+                   <项目>/.gemini/config/skills/image-generate
   opencode         OpenCode 本地 Skill。用户级安装到 OpenCode 配置目录的
                    skills/image-generate，项目级为 <项目>/.opencode/skills/image-generate。
   pi               Pi Coding CLI。用户级为 ~/.pi/agent/skills/image-generate
@@ -354,7 +356,7 @@ restore 和 uninstall 不处理客户端 Skill 目录。uninstall --purge 会删
 ~/.deeprouter（含 image-skill.json）。
 
 install 的参数：
-  --apps LIST      codex、claude-code、claude-desktop、grok、gemini、opencode、pi、workbuddy，
+  --apps LIST      codex、claude-code、claude-desktop、grok、antigravity（别名 agy）、opencode、pi、workbuddy，
                    用逗号或空格分隔（默认 claude-code,codex）
   --project DIR    装到一个已存在的项目目录，而不是用户级目录
   --force          已有的 image-generate 文件夹内容不同时，替换它。

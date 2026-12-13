@@ -42,7 +42,7 @@ func init() {
 	}
 }
 
-// withoutNpmCLIs makes codex, claude, and gemini absent and npm present,
+// withoutNpmCLIs makes codex, claude, and agy absent and npm present,
 // whatever the machine has installed. CI runners have no codex, so the
 // wizard always asks "Install missing CLIs with npm? [y/N]"; tests answer it
 // the same way on every machine. Nothing is run.
@@ -66,7 +66,7 @@ func withoutNpmCLIs(t *testing.T) {
 	})
 }
 
-// withCodexCLI makes codex and npm present and claude and gemini absent,
+// withCodexCLI makes codex and npm present and claude and agy absent,
 // as on a machine where Codex is installed: the wizard does not ask to
 // install a missing CLI for Codex. Only "codex --version" is answered;
 // nothing is run.
@@ -147,7 +147,7 @@ func toolFiles(t *testing.T, home string) map[string]string {
 		rel, _ := filepath.Rel(home, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == ".claude/skills" || rel == ".agents/skills" || rel == ".grok/skills" {
+			if rel == ".claude/skills" || rel == ".agents/skills" || rel == ".grok/skills" || rel == ".gemini/config/skills" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -204,7 +204,7 @@ func TestMainMenuEnterRunsProgramWizard(t *testing.T) {
 	if !strings.HasPrefix(stderr, "DeepRouter\nChoose which programs to configure. Press Enter for Codex / ChatGPT.\n") {
 		t.Fatalf("first screen is not the program list:\n%s", stderr)
 	}
-	for _, want := range []string{"1) Codex / ChatGPT", "2) Claude Code", "3) Claude Desktop", "4) Gemini CLI", "5) OpenCode", "6) Pi Coding CLI", "7) Grok Build", "8) Image Skill", "optional: install the image Skill", "Programs [1]: "} {
+	for _, want := range []string{"1) Codex / ChatGPT", "2) Claude Code", "3) Claude Desktop", "4) Antigravity CLI", "5) OpenCode", "6) Pi Coding CLI", "7) Grok Build", "8) Image Skill", "optional: install the image Skill", "Programs [1]: "} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("missing %q\n%s", want, stderr)
 		}

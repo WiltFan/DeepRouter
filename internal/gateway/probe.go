@@ -117,8 +117,8 @@ const (
 // and POST /v1/messages, plus generateContent when ProbeGemini is set.
 // With Scoped true, only the marked endpoints run:
 // Codex is ProbeModels and ProbeChat, Claude Code is ProbeClaude,
-// Claude Desktop is ProbeDesktop, Grok Build is ProbeGrok, and Gemini CLI
-// is ProbeGemini.
+// Claude Desktop is ProbeDesktop, Grok Build is ProbeGrok, and Antigravity CLI
+// (agy, Gemini native protocol) is ProbeGemini.
 type ProbeOptions struct {
 	Endpoints     Endpoints
 	APIKey        string

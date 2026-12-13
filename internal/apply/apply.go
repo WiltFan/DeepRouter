@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/zfg5118/deeprouter/internal/antigravity"
 	"github.com/zfg5118/deeprouter/internal/atomicfile"
 	"github.com/zfg5118/deeprouter/internal/backup"
 	"github.com/zfg5118/deeprouter/internal/claudedesktop"
 	"github.com/zfg5118/deeprouter/internal/clientconfig"
 	"github.com/zfg5118/deeprouter/internal/codex"
 	"github.com/zfg5118/deeprouter/internal/gateway"
-	"github.com/zfg5118/deeprouter/internal/gemini"
 	"github.com/zfg5118/deeprouter/internal/grok"
 	"github.com/zfg5118/deeprouter/internal/jsonedit"
 	"github.com/zfg5118/deeprouter/internal/provider"
@@ -35,8 +35,8 @@ type Request struct {
 	// DesktopDir is Claude Desktop's local configLibrary. Empty skips it.
 	DesktopDir string
 	GrokPath   string
-	// GeminiPath is Gemini CLI's user settings.json.
-	GeminiPath       string
+	// AntigravityPath is Antigravity CLI's user settings.json.
+	AntigravityPath  string
 	OpenCodePath     string
 	PiDir            string
 	OpenCodeModel    string
@@ -57,24 +57,24 @@ type Request struct {
 	ClaudeModel string
 	CodexModel  string
 	// DesktopModel overrides ClaudeModel for Claude Desktop when set.
-	DesktopModel string
-	GrokModel    string
-	GeminiModel  string
-	WireAPI      string
+	DesktopModel     string
+	GrokModel        string
+	AntigravityModel string
+	WireAPI          string
 
 	// Per-app keys override APIKey for that file. Empty uses APIKey.
-	ClaudeKey  string
-	DesktopKey string
-	CodexKey   string
-	GrokKey    string
-	GeminiKey  string
+	ClaudeKey      string
+	DesktopKey     string
+	CodexKey       string
+	GrokKey        string
+	AntigravityKey string
 
-	TouchClaude  bool
-	TouchDesktop bool
-	TouchCodex   bool
-	TouchGrok    bool
-	TouchGemini  bool
-	TouchShell   bool
+	TouchClaude      bool
+	TouchDesktop     bool
+	TouchCodex       bool
+	TouchGrok        bool
+	TouchAntigravity bool
+	TouchShell       bool
 	// AppsExplicit means TouchDesktop is independent of TouchClaude.
 	// Older callers leave it false, and a Claude write still updates DesktopDir.
 	AppsExplicit bool
@@ -82,16 +82,16 @@ type Request struct {
 	// SetClaudeModel writes ANTHROPIC_MODEL when ClaudeModel is non-empty.
 	// When false, an existing model is left alone.
 	// ClearClaudeModel removes a model this tool wrote so the app uses its default.
-	SetClaudeModel    bool
-	SetDesktopModel   bool
-	SetCodexModel     bool
-	SetGrokModel      bool
-	SetGeminiModel    bool
-	ClearClaudeModel  bool
-	ClearDesktopModel bool
-	ClearCodexModel   bool
-	ClearGrokModel    bool
-	ClearGeminiModel  bool
+	SetClaudeModel        bool
+	SetDesktopModel       bool
+	SetCodexModel         bool
+	SetGrokModel          bool
+	SetAntigravityModel   bool
+	ClearClaudeModel      bool
+	ClearDesktopModel     bool
+	ClearCodexModel       bool
+	ClearGrokModel        bool
+	ClearAntigravityModel bool
 
 	Backups backup.Store
 }
@@ -106,10 +106,10 @@ type Report struct {
 	DesktopProfile string
 	// GrokPath is the Grok Build config that holds the gateway.
 	GrokPath string
-	// GeminiPath is the Gemini CLI settings file that selects API-key auth.
-	GeminiPath   string
-	OpenCodePath string
-	PiDir        string
+	// AntigravityPath is the Antigravity CLI settings file that selects the Gemini provider.
+	AntigravityPath string
+	OpenCodePath    string
+	PiDir           string
 }
 
 // Apply backs up the files it is about to touch, then writes them.
@@ -198,7 +198,7 @@ func Apply(req Request) (Report, error) {
 		plans = append(plans, planned{path: req.CodexPath, mode: 0o600, keep: false, next: []byte(next), touch: true})
 	}
 
-	if req.TouchShell || req.TouchGemini {
+	if req.TouchShell || req.TouchAntigravity {
 		var pairs []shellrc.Pair
 		if req.TouchShell && req.TouchClaude {
 			pairs = append(pairs, claudeShell(req, ep.AnthropicBase)...)
@@ -211,10 +211,10 @@ func Apply(req Request) (Report, error) {
 		if req.TouchShell && req.TouchCodex {
 			pairs = append(pairs, shellrc.Pair{Key: "DEEPROUTER_API_KEY", Value: req.codexKey()})
 		}
-		if req.TouchGemini {
+		if req.TouchAntigravity {
 			pairs = append(pairs,
 				shellrc.Pair{Key: "GOOGLE_GEMINI_BASE_URL", Value: ep.GeminiBase()},
-				shellrc.Pair{Key: "GEMINI_API_KEY", Value: req.geminiKey()},
+				shellrc.Pair{Key: "GEMINI_API_KEY", Value: req.antigravityKey()},
 			)
 		}
 		if req.UserEnv != nil {
@@ -322,28 +322,25 @@ func Apply(req Request) (Report, error) {
 		plans = append(plans, planned{path: req.GrokPath, mode: 0o600, keep: false, next: []byte(next), touch: true})
 	}
 
-	if req.TouchGemini {
-		if req.GeminiPath == "" {
-			return Report{}, fmt.Errorf("gemini settings path is empty")
+	if req.TouchAntigravity {
+		if req.AntigravityPath == "" {
+			return Report{}, fmt.Errorf("antigravity settings path is empty")
 		}
-		cur, err := readOptional(req.GeminiPath)
+		cur, err := readOptional(req.AntigravityPath)
 		if err != nil {
 			return Report{}, err
 		}
-		model := ""
-		if req.SetGeminiModel {
-			model = req.GeminiModel
-		}
-		next, err := gemini.Apply(cur, gemini.Update{
-			Model:      model,
-			SetModel:   req.SetGeminiModel && !req.ClearGeminiModel,
-			ClearModel: req.ClearGeminiModel,
+		// ClearAntigravityModel (the client default) writes no customModels
+		// entry and removes none; modelProvider is written either way.
+		next, err := antigravity.Apply(cur, antigravity.Update{
+			Model:    req.AntigravityModel,
+			SetModel: req.SetAntigravityModel && !req.ClearAntigravityModel,
 		})
 		if err != nil {
 			return Report{}, err
 		}
-		report.GeminiPath = req.GeminiPath
-		plans = append(plans, planned{path: req.GeminiPath, mode: 0o600, keep: false, next: next, touch: true})
+		report.AntigravityPath = req.AntigravityPath
+		plans = append(plans, planned{path: req.AntigravityPath, mode: 0o600, keep: false, next: next, touch: true})
 	}
 
 	addClientFile := func(path string, update func([]byte) ([]byte, error)) error {
@@ -531,11 +528,11 @@ func desktopAuthScheme(providerID string) string {
 	return "bearer"
 }
 
-func (req Request) claudeKey() string  { return firstKey(req.ClaudeKey, req.APIKey) }
-func (req Request) desktopKey() string { return firstKey(req.DesktopKey, req.APIKey) }
-func (req Request) codexKey() string   { return firstKey(req.CodexKey, req.APIKey) }
-func (req Request) grokKey() string    { return firstKey(req.GrokKey, req.APIKey) }
-func (req Request) geminiKey() string  { return firstKey(req.GeminiKey, req.APIKey) }
+func (req Request) claudeKey() string      { return firstKey(req.ClaudeKey, req.APIKey) }
+func (req Request) desktopKey() string     { return firstKey(req.DesktopKey, req.APIKey) }
+func (req Request) codexKey() string       { return firstKey(req.CodexKey, req.APIKey) }
+func (req Request) grokKey() string        { return firstKey(req.GrokKey, req.APIKey) }
+func (req Request) antigravityKey() string { return firstKey(req.AntigravityKey, req.APIKey) }
 
 func firstKey(specific, fallback string) string {
 	if specific != "" {

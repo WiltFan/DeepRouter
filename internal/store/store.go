@@ -25,20 +25,20 @@ type Profile struct {
 	CodexModel       string `json:"codex_model,omitempty"`
 	DesktopModel     string `json:"desktop_model,omitempty"`
 	GrokModel        string `json:"grok_model,omitempty"`
-	GeminiModel      string `json:"gemini_model,omitempty"`
+	AntigravityModel string `json:"antigravity_model,omitempty"`
 	OpenCodeModel    string `json:"opencode_model,omitempty"`
 	PiModel          string `json:"pi_model,omitempty"`
 	OpenCodeProtocol string `json:"opencode_protocol,omitempty"`
 	PiProtocol       string `json:"pi_protocol,omitempty"`
 	// Per-app keys override APIKey when that program was given its own token.
-	ClaudeKey   string `json:"claude_key,omitempty"`
-	DesktopKey  string `json:"desktop_key,omitempty"`
-	CodexKey    string `json:"codex_key,omitempty"`
-	GrokKey     string `json:"grok_key,omitempty"`
-	GeminiKey   string `json:"gemini_key,omitempty"`
-	OpenCodeKey string `json:"opencode_key,omitempty"`
-	PiKey       string `json:"pi_key,omitempty"`
-	WireAPI     string `json:"wire_api,omitempty"`
+	ClaudeKey      string `json:"claude_key,omitempty"`
+	DesktopKey     string `json:"desktop_key,omitempty"`
+	CodexKey       string `json:"codex_key,omitempty"`
+	GrokKey        string `json:"grok_key,omitempty"`
+	AntigravityKey string `json:"antigravity_key,omitempty"`
+	OpenCodeKey    string `json:"opencode_key,omitempty"`
+	PiKey          string `json:"pi_key,omitempty"`
+	WireAPI        string `json:"wire_api,omitempty"`
 }
 
 // KeyFor returns the token stored for one program, or the shared profile key.
@@ -60,9 +60,9 @@ func (p Profile) KeyFor(app string) string {
 		if p.GrokKey != "" {
 			return p.GrokKey
 		}
-	case "gemini":
-		if p.GeminiKey != "" {
-			return p.GeminiKey
+	case "antigravity":
+		if p.AntigravityKey != "" {
+			return p.AntigravityKey
 		}
 	case "opencode":
 		if p.OpenCodeKey != "" {
@@ -78,20 +78,20 @@ func (p Profile) KeyFor(app string) string {
 
 // Apply remembers which files setup last wired, so switch can update them.
 type Apply struct {
-	Claude     bool   `json:"claude"`
-	Desktop    bool   `json:"desktop,omitempty"`
-	Codex      bool   `json:"codex"`
-	Grok       bool   `json:"grok,omitempty"`
-	Gemini     bool   `json:"gemini,omitempty"`
-	OpenCode   bool   `json:"opencode,omitempty"`
-	Pi         bool   `json:"pi,omitempty"`
-	Shell      bool   `json:"shell"`
-	ShellKind  string `json:"shell_kind,omitempty"`
-	RCFile     string `json:"rc_file,omitempty"`
-	ClaudePath string `json:"claude_path,omitempty"`
-	CodexPath  string `json:"codex_path,omitempty"`
-	GrokPath   string `json:"grok_path,omitempty"`
-	GeminiPath string `json:"gemini_path,omitempty"`
+	Claude          bool   `json:"claude"`
+	Desktop         bool   `json:"desktop,omitempty"`
+	Codex           bool   `json:"codex"`
+	Grok            bool   `json:"grok,omitempty"`
+	Antigravity     bool   `json:"antigravity,omitempty"`
+	OpenCode        bool   `json:"opencode,omitempty"`
+	Pi              bool   `json:"pi,omitempty"`
+	Shell           bool   `json:"shell"`
+	ShellKind       string `json:"shell_kind,omitempty"`
+	RCFile          string `json:"rc_file,omitempty"`
+	ClaudePath      string `json:"claude_path,omitempty"`
+	CodexPath       string `json:"codex_path,omitempty"`
+	GrokPath        string `json:"grok_path,omitempty"`
+	AntigravityPath string `json:"antigravity_path,omitempty"`
 	// Selective is set when the user picked programs. Desktop then follows
 	// Desktop instead of Claude. Older profiles leave this false.
 	Selective bool `json:"selective,omitempty"`
@@ -135,7 +135,37 @@ func Load(path string) (State, error) {
 	if st.Version == 0 {
 		st.Version = 1
 	}
+	adoptLegacy(raw, &st)
 	return st, nil
+}
+
+// legacyApply carries the pre-rename fields for the Gemini CLI host. setup
+// saved them before Antigravity CLI (agy) replaced it, with the same meaning:
+// the shell variables and the settings file are now agy's.
+type legacyApply struct {
+	Gemini     bool   `json:"gemini"`
+	GeminiPath string `json:"gemini_path"`
+}
+
+// adoptLegacy moves the old gemini apply flag and saved path to the
+// antigravity fields, so a switch after upgrading still updates the same
+// files. New keys win when both are present.
+func adoptLegacy(raw []byte, st *State) {
+	if st.Apply.Antigravity && st.Apply.AntigravityPath != "" {
+		return
+	}
+	var old struct {
+		Apply legacyApply `json:"apply"`
+	}
+	if json.Unmarshal(raw, &old) != nil {
+		return
+	}
+	if old.Apply.Gemini && !st.Apply.Antigravity {
+		st.Apply.Antigravity = true
+	}
+	if old.Apply.GeminiPath != "" && st.Apply.AntigravityPath == "" {
+		st.Apply.AntigravityPath = old.Apply.GeminiPath
+	}
 }
 
 func Save(path string, st State) error {

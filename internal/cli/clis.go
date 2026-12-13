@@ -22,10 +22,8 @@ import (
 const (
 	claudePackage     = "@anthropic-ai/claude-code"
 	codexPackage      = "@openai/codex"
-	geminiPackage     = "@google/gemini-cli"
 	claudeDocs        = "https://code.claude.com/docs/en/setup"
 	codexDocs         = "https://developers.openai.com/codex/cli"
-	geminiDocs        = "https://geminicli.com/docs/get-started/installation/"
 	npmMirrorRegistry = "https://registry.npmmirror.com"
 )
 
@@ -42,8 +40,9 @@ var npmRegistryUnreachable = func() bool {
 }
 
 // npmCLIOrder is the install order for CLIs that ship as npm packages.
-// Grok Build and Claude Desktop are not in this list.
-var npmCLIOrder = []apps.ID{apps.ClaudeCode, apps.Codex, apps.Gemini}
+// Grok Build, Antigravity CLI (agy), and Claude Desktop have their own
+// installers and are not in this list.
+var npmCLIOrder = []apps.ID{apps.ClaudeCode, apps.Codex}
 
 // cliLookPath and cliExec are replaced in tests.
 var cliLookPath = exec.LookPath
@@ -264,8 +263,6 @@ func npmOrHint(id apps.ID) npmTool {
 		return npmTool{command: "claude", pkg: claudePackage, docs: claudeDocs}
 	case apps.Codex:
 		return npmTool{command: "codex", pkg: codexPackage, docs: codexDocs}
-	case apps.Gemini:
-		return npmTool{command: "gemini", pkg: geminiPackage, docs: geminiDocs}
 	case apps.Grok:
 		return npmTool{command: "grok"}
 	default:
