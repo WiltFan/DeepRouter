@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,7 +13,6 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -90,29 +88,6 @@ func TestUnknownLangEnvFollowsTheLocale(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := mainIO([]string{"--lang", "ja", "version"}, "1.2.3", io.Discard, &stderr, strings.NewReader("")); code != 2 || stderr.String() != "deeprouter：语言只能是 zh 或 en\n" {
 		t.Fatalf("--lang ja: exit %d, stderr %q", code, stderr.String())
-	}
-}
-
-func TestSkipReasonLeavesOutTheAdvice(t *testing.T) {
-	uiLang = ""
-	t.Cleanup(func() { uiLang = "" })
-	msg := "分组 default 下模型 gpt-5.5 无可用渠道"
-	noChannel := gateway.Check{Status: 503, Message: msg, Hint: gateway.Hint(503, `{"error":{"message":"`+msg+`"}}`)}
-	plain := gateway.Check{Status: 500, Hint: gateway.Hint(500, "oops")}
-	for _, tc := range []struct {
-		locale string
-		check  gateway.Check
-		want   string
-	}{
-		{"zh_CN.UTF-8", noChannel, "503 没有可用渠道。网关返回：" + msg},
-		{"en_US.UTF-8", noChannel, "503 No channel. Gateway said: " + msg},
-		{"zh_CN.UTF-8", plain, "HTTP 500。"},
-		{"en_US.UTF-8", plain, "HTTP 500."},
-	} {
-		t.Setenv("LC_ALL", tc.locale)
-		if got := skipReason(tc.check); got != tc.want {
-			t.Errorf("%s %d: got %q, want %q", tc.locale, tc.check.Status, got, tc.want)
-		}
 	}
 }
 
@@ -230,19 +205,19 @@ func TestCustomGatewayHintUsesFullURL(t *testing.T) {
 }
 
 func TestModelAnswerRejectsBareN(t *testing.T) {
-	id, clear, err := chooseModel("n", nil, nil)
+	id, clear, err := chooseListed("n", nil, false)
 	if err == nil || id != "" || clear {
 		t.Fatalf("empty list accepted n: %q %v %v", id, clear, err)
 	}
-	id, clear, err = chooseModel("n", []string{"gemini-2.5-pro"}, nil)
+	id, clear, err = chooseListed("n", []string{"gemini-2.5-pro"}, false)
 	if err == nil || clear || id != "" {
 		t.Fatalf("listed menu accepted n: %q %v %v", id, clear, err)
 	}
-	id, clear, err = chooseModel("gemini-2.5-pro", []string{"gemini-2.5-pro"}, nil)
+	id, clear, err = chooseListed("gemini-2.5-pro", []string{"gemini-2.5-pro"}, false)
 	if err != nil || clear || id != "gemini-2.5-pro" {
 		t.Fatalf("exact id %q %v %v", id, clear, err)
 	}
-	id, clear, err = chooseModel("gpt-5.4", nil, nil)
+	id, clear, err = chooseListed("gpt-5.4", nil, false)
 	if err != nil || clear || id != "gpt-5.4" {
 		t.Fatalf("plausible id %q %v %v", id, clear, err)
 	}
@@ -338,91 +313,6 @@ func TestEmptyKeyCanBeEnteredAgain(t *testing.T) {
 	}
 }
 
-func TestFailedProbeRollsBackTheWrite(t *testing.T) {
-	home := t.TempDir()
-	posts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if key != testgate.GoodKey && r.URL.Path != "/v1/models" {
-			http.Error(w, `{"error":{"message":"invalid api key"}}`, http.StatusUnauthorized)
-			return
-		}
-		if r.URL.Path == "/v1/models" {
-			_, _ = io.WriteString(w, `{"data":[{"id":"gpt-5.4"}]}`)
-			return
-		}
-		posts++
-		if posts >= 2 {
-			http.Error(w, `{"error":{"message":"no available channel"}}`, http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = io.WriteString(w, `{"id":"ok"}`)
-	}))
-	defer srv.Close()
-	withTerminal(t)
-	var stdout, stderr bytes.Buffer
-	isolateHome(t, home)
-	t.Setenv("DEEPROUTER_API_KEY", "")
-	code, err := cmdWizard(&stdout, &stderr, bytes.NewBufferString(wizardCustom("", srv.URL+"\n"+testgate.GoodKey+"\n\n\n2\n")))
-	if err != nil || code != 1 {
-		t.Fatalf("wizard %d %v\n%s\n%s", code, err, stdout.String(), stderr.String())
-	}
-	text := stdout.String() + stderr.String()
-	if !strings.Contains(text, "Rolled back the files just written.") || !strings.Contains(text, "503") {
-		t.Fatalf("output:\n%s", text)
-	}
-	if _, statErr := os.Stat(filepath.Join(home, ".codex", "config.toml")); !os.IsNotExist(statErr) {
-		t.Fatalf("rollback left codex config: %v", statErr)
-	}
-}
-
-func TestPickAnotherModelAfterFailedProbeCanLeaveItUnset(t *testing.T) {
-	home := t.TempDir()
-	var mu sync.Mutex
-	seen := map[string]int{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/models" {
-			_, _ = io.WriteString(w, `{"data":[{"id":"gpt-5.4"},{"id":"gpt-5.4-mini"}]}`)
-			return
-		}
-		var payload struct {
-			Model string `json:"model"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&payload)
-		id := payload.Model
-		mu.Lock()
-		seen[id]++
-		n := seen[id]
-		mu.Unlock()
-		if id == "gpt-5.4" && n >= 2 {
-			http.Error(w, `{"error":{"message":"no available channel"}}`, http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = io.WriteString(w, `{"id":"ok"}`)
-	}))
-	defer srv.Close()
-	withTerminal(t)
-	// Pick gpt-5.4, which stops answering after the write; then choose
-	// "pick another model" and press Enter for the client default.
-	stdout, stderr, code := runWizard(t, home, "", wizardCustom("", srv.URL+"\n"+testgate.GoodKey+"\n2\n1\n\nn\n"))
-	if code != 0 {
-		t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
-	}
-	if !strings.Contains(stderr, "Codex / ChatGPT: no model set; the client uses its own default.") {
-		t.Fatalf("stderr:\n%s", stderr)
-	}
-	if !strings.Contains(stderr, "  2) gpt-5.4-mini  (answered a test request)") || strings.Contains(stderr, "gpt-4.1") {
-		t.Fatalf("the second picker should offer the model that still answers:\n%s", stderr)
-	}
-	cfg := mustRead(t, filepath.Join(home, ".codex", "config.toml"))
-	if strings.Contains(cfg, "model = ") {
-		t.Fatalf("config still sets a model:\n%s", cfg)
-	}
-	if !strings.Contains(stdout, "1 check failed.") || !strings.Contains(stdout, "\nPassed.\n") {
-		t.Fatalf("the first test should fail and the second pass:\n%s", stdout)
-	}
-}
-
 func TestWizardConfirmsTheCodexKeyBeforeTheCLIQuestion(t *testing.T) {
 	home := t.TempDir()
 	srv := testgate.New()
@@ -443,19 +333,18 @@ func TestWizardConfirmsTheCodexKeyBeforeTheCLIQuestion(t *testing.T) {
 		t.Fatalf("wizard %d %v\n%s", code, err, out.String())
 	}
 	text := out.String()
-	passed := strings.Index(text, "\nPassed.\n")
 	key := strings.Index(text, "\nCodex key    ready in ")
 	cli := strings.Index(text, "\ncodex: not found on PATH")
 	next := strings.Index(text, "\nNext:\n")
-	if passed < 0 || key < passed || cli < key || next < cli {
-		t.Errorf("want the test result, the Codex key line, a blank line and the CLI question, then Next:\n%s", text)
+	if key < 0 || cli < key || next < cli {
+		t.Errorf("want the Codex key line, a blank line and the CLI question, then Next:\n%s", text)
 	}
 	assertSummaryOnce(t, text, "Gateway", srv.URL, 10, 9)
 	assertSummaryOnce(t, text, "Key", "sk-", 10, 9)
 	assertSummaryOnce(t, text, "Profile", "default", 10, 9)
 }
 
-func TestEnterSelectsProbedRecommendation(t *testing.T) {
+func TestEnterLeavesRecommendedModelUnset(t *testing.T) {
 	home := t.TempDir()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -486,22 +375,16 @@ func TestEnterSelectsProbedRecommendation(t *testing.T) {
 	if !strings.Contains(stderr, "  1) "+clientDefaultModelEN) {
 		t.Fatalf("option 1:\n%s", stderr)
 	}
-	if !strings.Contains(stderr, "  2) gpt-5.4  (answered a test request)") || !strings.Contains(stderr, "  3) gpt-5.4-mini  (answered a test request)") || strings.Contains(stderr, "gpt-4o") {
-		t.Fatalf("verified models should follow the client default:\n%s", stderr)
-	}
-	if strings.Contains(stderr, "  1) gpt-5.5") || strings.Contains(stderr, "  2) gpt-5.5") || strings.Contains(stderr, "  3) gpt-5.5") {
-		t.Fatalf("failed model is still a choice:\n%s", stderr)
+	if !strings.Contains(stderr, "  3) gpt-5.4") || !strings.Contains(stderr, "  4) gpt-5.4-mini") || !strings.Contains(stderr, "  2) gpt-5.5") {
+		t.Fatalf("listed models should follow the client default:\n%s", stderr)
 	}
 	cfg := mustRead(t, filepath.Join(home, ".codex", "config.toml"))
 	if strings.Contains(cfg, "model = ") || strings.Contains(cfg, "gpt-5.5") || strings.Contains(cfg, "gpt-5.4") {
 		t.Fatalf("config wrote a probed model:\n%s", cfg)
 	}
-	if !strings.Contains(stdout, "gpt-5.4") {
-		t.Fatalf("connectivity did not probe a working model:\n%s", stdout)
-	}
 }
 
-func TestSwitchRefusesModelThatDoesNotAnswer(t *testing.T) {
+func TestSwitchSavesCustomModelWithoutProbing(t *testing.T) {
 	home := t.TempDir()
 	srv := testgate.New()
 	defer srv.Close()
@@ -509,16 +392,9 @@ func TestSwitchRefusesModelThatDoesNotAnswer(t *testing.T) {
 		t.Fatalf("setup %d\n%s\n%s", code, out, errOut)
 	}
 	cfg := filepath.Join(home, ".codex", "config.toml")
-	before := mustRead(t, cfg)
 	out, errOut, code := run(t, home, nil, "switch", "--codex-model", "gpt-5.5")
-	if code != 1 {
+	if code != 0 || !strings.Contains(mustRead(t, cfg), `model = "gpt-5.5"`) {
 		t.Fatalf("switch %d\n%s\n%s", code, out, errOut)
-	}
-	if !strings.Contains(errOut, "gpt-5.5 did not answer a test request on POST /v1/responses. 503") || !strings.HasSuffix(errOut, "Nothing was written.\n") {
-		t.Fatalf("stderr:\n%s", errOut)
-	}
-	if mustRead(t, cfg) != before {
-		t.Fatal("switch wrote a model that does not answer")
 	}
 	if out, errOut, code = run(t, home, nil, "switch", "--codex-model", "gpt-4.1"); code != 0 {
 		t.Fatalf("switch %d\n%s\n%s", code, out, errOut)
@@ -731,33 +607,6 @@ func TestWizardRepromptsABadGatewayURL(t *testing.T) {
 	}
 }
 
-func TestModelMenuListsOnlyVerifiedModels(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/models" {
-			_, _ = io.WriteString(w, `{"data":[{"id":"gpt-5.4"},{"id":"gpt-6.1-terra"},{"id":"gpt-5.4-mini"}]}`)
-			return
-		}
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		if strings.Contains(string(body), "gpt-6.1-terra") {
-			http.Error(w, `{"error":{"message":"model forbidden"}}`, http.StatusForbidden)
-			return
-		}
-		_, _ = io.WriteString(w, `{"id":"ok"}`)
-	}))
-	defer srv.Close()
-	withTerminal(t)
-	stdout, stderr, code := runWizard(t, t.TempDir(), "", wizardCustom("", srv.URL+"\n"+testgate.GoodKey+"\n\n\nn\n"))
-	if code != 0 {
-		t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
-	}
-	if strings.Contains(stderr, ") gpt-6.1-terra") || !strings.Contains(stderr, "Skipped gpt-6.1-terra") {
-		t.Fatalf("menu:\n%s", stderr)
-	}
-	if !strings.Contains(stderr, "  1) "+clientDefaultModelEN) || !strings.Contains(stderr, "  2) gpt-5.4  (answered a test request)") || !strings.Contains(stderr, "  3) gpt-5.4-mini  (answered a test request)") || strings.Contains(stderr, "gpt-4o") {
-		t.Fatalf("menu:\n%s", stderr)
-	}
-}
-
 func TestSetupLeavesExistingCodexModel(t *testing.T) {
 	home := t.TempDir()
 	srv := testgate.New()
@@ -967,174 +816,32 @@ func TestWizardPrintsTheSummaryHeaderOnce(t *testing.T) {
 	}
 }
 
-func TestChooseModelRetestsAFailedIDWhenNothingPassed(t *testing.T) {
-	id, clear, err := chooseModel("gemini-3.8-flash", nil, map[string]bool{
-		"gemini-2.5-pro":   true,
-		"gemini-3.8-flash": true,
-	})
-	if err != nil || clear || id != "gemini-3.8-flash" {
-		t.Fatalf("id %q clear %v err %v", id, clear, err)
-	}
-	_, _, err = chooseModel("gemini-2.5-pro", []string{"gemini-3.8-flash"}, map[string]bool{"gemini-2.5-pro": true})
-	if !errors.Is(err, errModelFailed) {
-		t.Fatalf("listed failure: %v", err)
-	}
-	_, _, err = chooseModel("n", nil, nil)
-	if err == nil || errors.Is(err, errModelFailed) {
-		t.Fatalf("n should not be a model id: %v", err)
-	}
-}
-
-func TestPickModelExplainsWhenEveryCandidateFailed(t *testing.T) {
-	models, err := gateway.ParseModels([]byte(`{"data":[{"id":"gemini-2.5-pro"},{"id":"gemini-2.0-flash"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := familyProbe{ran: true, skipped: []gateway.Skip{
-		{ID: "gemini-2.5-pro", Check: gateway.Check{Status: http.StatusServiceUnavailable, Hint: "503 No channel"}},
-		{ID: "gemini-2.0-flash", Check: gateway.Check{Status: 0, Hint: "timed out"}},
-	}}
-	cases := []struct {
-		zh   bool
-		kept string
-		want string
-	}{
-		{false, "", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
-		{false, "gemini-2.5-pro", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to keep the existing model gemini-2.5-pro, or type a model id (it will be tested)."},
-		{true, "", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
-		{true, "gemini-2.5-pro", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车保留已有模型 gemini-2.5-pro，或手动输入模型 id（会再测一次）。"},
-	}
-	// A typed id is tested before it is returned.
-	srv := testgate.New()
-	defer srv.Close()
-	for _, tc := range cases {
-		var stderr bytes.Buffer
-		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("gemini-3.8-flash\n")), &stderr, "Antigravity CLI", "gemini", models, tc.zh, srv.URL, testgate.GoodKey, "", probe, tc.kept)
-		if err != nil || clear || got != "gemini-3.8-flash" {
-			t.Fatalf("zh %v kept %q id %q clear %v err %v\n%s", tc.zh, tc.kept, got, clear, err, stderr.String())
-		}
-		if !strings.Contains(stderr.String(), tc.want) {
-			t.Fatalf("missing %q\n%s", tc.want, stderr.String())
-		}
-	}
-}
-
-func TestTypedModelIsAcceptedWhenEveryCandidateFails(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/models" {
-			_, _ = io.WriteString(w, `{"data":[{"id":"gemini-2.0-flash"},{"id":"gemini-2.5-pro"},{"id":"gemini-1.5-flash"}]}`)
-			return
-		}
-		if !strings.Contains(r.URL.Path, "gemini-3.8-flash") {
-			http.Error(w, `{"error":{"message":"no available channel"}}`, http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"pong"}]}}]}`)
-	}))
-	defer srv.Close()
-	withTerminal(t)
-	for _, tc := range []struct {
-		lang, want string
-	}{
-		{"en_US.UTF-8", "No Antigravity CLI model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested)."},
-		{"zh_CN.UTF-8", "Antigravity CLI 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。"},
-	} {
-		t.Run(tc.lang, func(t *testing.T) {
-			t.Setenv("LC_ALL", tc.lang)
-			t.Setenv("LANG", tc.lang)
-			stdout, stderr, code := runWizard(t, t.TempDir(), "", wizardCustom("4", srv.URL+"\n"+testgate.GoodKey+"\ngemini-3.8-flash\nn\n"))
-			if code != 0 {
-				t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
-			}
-			if !strings.Contains(stderr, tc.want) {
-				t.Fatalf("prompt:\n%s", stderr)
-			}
-			if strings.Contains(stderr, "  2) gemini-2.5-pro") || strings.Contains(stderr, "  2) gemini-2.0-flash") {
-				t.Fatalf("failed models stayed in the menu:\n%s", stderr)
-			}
-			settings := mustRead(t, agySettingsPath(os.Getenv("HOME")))
-			if !strings.Contains(settings, "gemini-3.8-flash") {
-				t.Fatalf("settings:\n%s", settings)
-			}
-		})
-	}
-}
-
 func TestGrokChooseRequiresAConcreteModel(t *testing.T) {
-	id, clear, err := chooseListed("", []string{"grok-4.6", "grok-4"}, nil, true)
+	id, clear, err := chooseListed("", []string{"grok-4.6", "grok-4"}, true)
 	if err != nil || clear || id != "grok-4.6" {
 		t.Fatalf("enter %q clear %v err %v", id, clear, err)
 	}
-	id, clear, err = chooseListed("1", []string{"grok-4.6", "grok-4"}, nil, true)
+	id, clear, err = chooseListed("1", []string{"grok-4.6", "grok-4"}, true)
 	if err != nil || clear || id != "grok-4.6" {
 		t.Fatalf("1 %q clear %v err %v", id, clear, err)
 	}
-	id, clear, err = chooseListed("2", []string{"grok-4.6", "grok-4"}, nil, true)
+	id, clear, err = chooseListed("2", []string{"grok-4.6", "grok-4"}, true)
 	if err != nil || clear || id != "grok-4" {
 		t.Fatalf("2 %q clear %v err %v", id, clear, err)
 	}
-	if _, _, err = chooseListed("default", []string{"grok-4.6"}, nil, true); !errors.Is(err, errModelRequired) {
+	if _, _, err = chooseListed("default", []string{"grok-4.6"}, true); !errors.Is(err, errModelRequired) {
 		t.Fatalf("default err %v", err)
 	}
-	if _, _, err = chooseListed("", nil, nil, true); !errors.Is(err, errModelRequired) {
+	if _, _, err = chooseListed("", nil, true); !errors.Is(err, errModelRequired) {
 		t.Fatalf("empty list err %v", err)
 	}
-	id, clear, err = chooseModel("", []string{"gemini-2.5-pro"}, nil)
+	id, clear, err = chooseListed("", []string{"gemini-2.5-pro"}, false)
 	if err != nil || !clear || id != "" {
 		t.Fatalf("gemini enter id %q clear %v err %v", id, clear, err)
 	}
-	id, clear, err = chooseModel("1", []string{"gpt-5.4"}, nil)
+	id, clear, err = chooseListed("1", []string{"gpt-5.4"}, false)
 	if err != nil || !clear || id != "" {
 		t.Fatalf("codex option 1 id %q clear %v err %v", id, clear, err)
-	}
-}
-
-func TestGrokPickModelHasNoClientDefault(t *testing.T) {
-	models, err := gateway.ParseModels([]byte(`{"data":[{"id":"grok-4"},{"id":"grok-4.6"},{"id":"grok-3"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := familyProbe{ran: true, passed: []string{"grok-4.6", "grok-4"}, skipped: []gateway.Skip{
-		{ID: "grok-3", Check: gateway.Check{Status: http.StatusServiceUnavailable, Hint: "503 No channel"}},
-	}}
-	for _, tc := range []struct {
-		zh           bool
-		want, absent string
-	}{
-		{false, "Grok Build model (Enter selects the newest model that answered, grok-4.6):", clientDefaultModelEN},
-		{true, "Grok Build 模型（直接回车选择检测通过的最新模型 grok-4.6）：", clientDefaultModelZH},
-	} {
-		var stderr bytes.Buffer
-		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("\n")), &stderr, "Grok Build", "grok", models, tc.zh, "", "", "", probe, "")
-		if err != nil || clear || got != "grok-4.6" {
-			t.Fatalf("zh %v id %q clear %v err %v\n%s", tc.zh, got, clear, err, stderr.String())
-		}
-		text := stderr.String()
-		if !strings.Contains(text, tc.want) || !strings.Contains(text, "  1) grok-4.6") || !strings.Contains(text, "  2) grok-4") || strings.Contains(text, tc.absent) || strings.Contains(text, "  3) grok-3") {
-			t.Fatalf("menu:\n%s", text)
-		}
-	}
-	failed := familyProbe{ran: true, check: gateway.Check{Status: http.StatusServiceUnavailable, Hint: "503 No channel"}}
-	srv := testgate.New()
-	defer srv.Close()
-	for _, tc := range []struct {
-		zh                bool
-		lang, want, retry string
-	}{
-		{false, "en_US.UTF-8", "No Grok Build model answered. Timed-out and failed models were skipped. Type a model id (it will be tested).", "Grok Build needs a specific model"},
-		{true, "zh_CN.UTF-8", "Grok Build 的候选模型都没有通过。超时和失败的模型已跳过。请输入模型 id（会再测一次）。", "Grok Build 必须选择一个具体模型"},
-	} {
-		t.Setenv("LC_ALL", tc.lang)
-		t.Setenv("LANG", tc.lang)
-		var stderr bytes.Buffer
-		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("\ngrok-4.6\n")), &stderr, "Grok Build", "grok", models, tc.zh, srv.URL, testgate.GoodKey, "", failed, "")
-		if err != nil || clear || got != "grok-4.6" {
-			t.Fatalf("fail zh %v id %q clear %v err %v\n%s", tc.zh, got, clear, err, stderr.String())
-		}
-		text := stderr.String()
-		if !strings.Contains(text, tc.want) || !strings.Contains(text, tc.retry) || strings.Contains(text, clientDefaultModelEN) || strings.Contains(text, clientDefaultModelZH) || strings.Contains(text, "  1) ") {
-			t.Fatalf("all-fail menu:\n%s", text)
-		}
 	}
 }
 
@@ -1202,10 +909,10 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 				t.Fatalf("grok:\n%s", text)
 			}
 			if lang == "en_US.UTF-8" {
-				if !strings.Contains(errOut, "Grok Build will use grok-4.6, the newest model that answered.") {
+				if !strings.Contains(errOut, "Grok Build will use grok-4.6.") {
 					t.Fatalf("stderr:\n%s", errOut)
 				}
-			} else if !strings.Contains(errOut, "Grok Build 将使用 grok-4.6，这是检测通过的最新模型。") {
+			} else if !strings.Contains(errOut, "Grok Build 将使用 grok-4.6。") {
 				t.Fatalf("stderr:\n%s", errOut)
 			}
 
@@ -1239,10 +946,10 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 		}
-		if strings.Contains(stderr, clientDefaultModelEN) || !strings.Contains(stderr, "  1) grok-4.6") || !strings.Contains(stderr, "  2) grok-4") || strings.Contains(stderr, "  3) grok-3") {
+		if strings.Contains(stderr, clientDefaultModelEN) || !strings.Contains(stderr, "  1) grok-4.6") || !strings.Contains(stderr, "  2) grok-4") || !strings.Contains(stderr, "  3) grok-3") {
 			t.Fatalf("menu:\n%s", stderr)
 		}
-		if !strings.Contains(stderr, "Skipped grok-3") {
+		if strings.Contains(stderr, "Skipped grok-3") {
 			t.Fatalf("skip:\n%s", stderr)
 		}
 		text := mustRead(t, filepath.Join(home, ".grok", "config.toml"))
@@ -1281,7 +988,7 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 		}
-		if strings.Contains(stderr, clientDefaultModelZH) || !strings.Contains(stderr, "直接回车选择检测通过的最新模型 grok-4.6") || !strings.Contains(stderr, "  1) grok-4.6") {
+		if strings.Contains(stderr, clientDefaultModelZH) || !strings.Contains(stderr, "直接回车选择 grok-4.6") || !strings.Contains(stderr, "  1) grok-4.6") {
 			t.Fatalf("menu:\n%s", stderr)
 		}
 		text := mustRead(t, filepath.Join(home, ".grok", "config.toml"))
@@ -1291,8 +998,8 @@ func TestSetupGrokPicksNewestAndOthersStayUnset(t *testing.T) {
 	})
 }
 
-func TestSetupGrokErrorsWhenNoModelAnswers(t *testing.T) {
-	const catalog = `{"data":[{"id":"grok-4.6"},{"id":"grok-4"},{"id":"gemini-2.5-pro"}]}`
+func TestSetupGrokErrorsWhenNoGrokIsListed(t *testing.T) {
+	const catalog = `{"data":[{"id":"gemini-2.5-pro"}]}`
 	srv := catalogGateway(catalog, func(model string) bool {
 		return model == "grok-manual" || strings.HasPrefix(model, "gemini")
 	})
@@ -1300,8 +1007,8 @@ func TestSetupGrokErrorsWhenNoModelAnswers(t *testing.T) {
 	for _, tc := range []struct {
 		lang, want string
 	}{
-		{"en_US.UTF-8", "No Grok Build model answered a test request. Timed-out and failed models were skipped."},
-		{"zh_CN.UTF-8", "没有 Grok Build 模型通过测试请求。超时和失败的模型已跳过。"},
+		{"en_US.UTF-8", "The gateway listed no Grok Build model."},
+		{"zh_CN.UTF-8", "网关没有列出 Grok Build 模型。"},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			t.Setenv("LC_ALL", tc.lang)
@@ -1338,7 +1045,7 @@ func TestSetupGrokErrorsWhenNoModelAnswers(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "No Grok Build model answered. Timed-out and failed models were skipped. Type a model id (it will be tested).") || strings.Contains(stderr, clientDefaultModelEN) {
+	if !strings.Contains(stderr, "No matching models were listed. Enter a model id.") || strings.Contains(stderr, clientDefaultModelEN) {
 		t.Fatalf("prompt:\n%s", stderr)
 	}
 	text := mustRead(t, filepath.Join(home, ".grok", "config.toml"))
@@ -1353,7 +1060,7 @@ func TestSetupGrokErrorsWhenNoModelAnswers(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("zh wizard %d\n%s\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "Grok Build 的候选模型都没有通过。超时和失败的模型已跳过。请输入模型 id（会再测一次）。") || strings.Contains(stderr, clientDefaultModelZH) {
+	if !strings.Contains(stderr, "没有匹配的模型，请输入模型 id。") || strings.Contains(stderr, clientDefaultModelZH) {
 		t.Fatalf("zh prompt:\n%s", stderr)
 	}
 	text = mustRead(t, filepath.Join(home, ".grok", "config.toml"))
@@ -1396,135 +1103,6 @@ func TestGrokModelDefaultIsRejected(t *testing.T) {
 	text := mustRead(t, filepath.Join(home, ".grok", "config.toml"))
 	if !strings.Contains(text, `model = "grok-4"`) {
 		t.Fatalf("switch cleared the model:\n%s", text)
-	}
-}
-
-func TestHangingUnselectedModelDoesNotFailTheOtherClients(t *testing.T) {
-	t.Setenv("LC_ALL", "en_US.UTF-8")
-	t.Setenv("LANG", "en_US.UTF-8")
-	for _, key := range []string{
-		"DEEPROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-		"GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "GROK_API_KEY", "GROK_HOME",
-	} {
-		t.Setenv(key, "")
-	}
-	var mu sync.Mutex
-	counts := map[string]int{}
-	const catalog = `{"data":[{"id":"grok-4"},{"id":"grok-3"},{"id":"gpt-5.4"},{"id":"gpt-5.4-mini"},{"id":"gpt-5.5"},{"id":"gemini-3-flash"}]}`
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/models" && r.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, catalog)
-			return
-		}
-		model := ""
-		if strings.Contains(r.URL.Path, "/models/") {
-			path := r.URL.Path
-			if i := strings.Index(path, "/models/"); i >= 0 {
-				model = strings.TrimSuffix(path[i+len("/models/"):], ":generateContent")
-			}
-		}
-		if r.Body != nil {
-			raw, _ := io.ReadAll(r.Body)
-			var payload struct {
-				Model string `json:"model"`
-			}
-			_ = json.Unmarshal(raw, &payload)
-			if payload.Model != "" {
-				model = payload.Model
-			}
-		}
-		if model != "" {
-			mu.Lock()
-			counts[model]++
-			mu.Unlock()
-		}
-		if model == "gpt-5.4-mini" {
-			select {
-			case <-r.Context().Done():
-			case <-time.After(4 * time.Second):
-			}
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.Contains(r.URL.Path, "generateContent"):
-			_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"pong"}]}}]}`)
-		case strings.HasSuffix(r.URL.Path, "/responses"):
-			_, _ = io.WriteString(w, `{"id":"resp","output":[{"type":"message","content":[{"type":"output_text","text":"pong"}]}]}`)
-		default:
-			_, _ = io.WriteString(w, `{"id":"chat","choices":[{"message":{"role":"assistant","content":"pong"}}]}`)
-		}
-	}))
-	defer srv.Close()
-	stubCLIs(t, func(name string) (string, error) {
-		if name == "npm" {
-			return "/usr/bin/npm", nil
-		}
-		return "", os.ErrNotExist
-	}, func(context.Context, io.Writer, io.Writer, string, ...string) error { return nil })
-	withTerminal(t)
-
-	home := t.TempDir()
-	start := time.Now()
-	out, errOut, code := run(t, home, nil, "setup", "--base-url", srv.URL, "--api-key", testgate.GoodKey, "--apps", "codex,grok,antigravity", "--no-shell")
-	if code != 0 {
-		t.Fatalf("setup %d after %s\n%s\n%s", code, time.Since(start), out, errOut)
-	}
-	if time.Since(start) > 6*time.Second {
-		t.Fatalf("setup took %s; selection should not wait out a model that is still running", time.Since(start))
-	}
-	grok := mustRead(t, filepath.Join(home, ".grok", "config.toml"))
-	if !strings.Contains(grok, `model = "grok-4"`) || strings.Contains(grok, "grok-3") {
-		t.Fatalf("grok:\n%s", grok)
-	}
-	codex := mustRead(t, filepath.Join(home, ".codex", "config.toml"))
-	if strings.Contains(codex, `model = "`) {
-		t.Fatalf("codex model was set:\n%s", codex)
-	}
-	settings := mustRead(t, agySettingsPath(home))
-	if strings.Contains(settings, `"customModelsConfig"`) {
-		t.Fatalf("antigravity model was set:\n%s", settings)
-	}
-
-	start = time.Now()
-	out, errOut, code = run(t, home, nil, "test", "--timeout", "2s")
-	if code != 0 {
-		t.Fatalf("test %d after %s\n%s\n%s", code, time.Since(start), out, errOut)
-	}
-	if time.Since(start) > 3*time.Second {
-		t.Fatalf("test took %s; one model used up the shared deadline", time.Since(start))
-	}
-	if !strings.Contains(out, "Passed.") || !strings.Contains(out, "gpt-5.5") || !strings.Contains(out, "grok-4") || !strings.Contains(out, "gemini-3-flash") {
-		t.Fatalf("report:\n%s", out)
-	}
-}
-
-func TestUnfinishedModelStaysOnTheMenu(t *testing.T) {
-	models, err := gateway.ParseModels([]byte(`{"data":[{"id":"gpt-5.5"},{"id":"gpt-5.4"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := familyProbe{ran: true, passed: []string{"gpt-5.5"}, unfinished: []string{"gpt-5.4"}}
-	for _, tc := range []struct {
-		zh           bool
-		lang, notice string
-		mark         string
-	}{
-		{false, "en_US.UTF-8", "gpt-5.4 did not answer before the other probes finished. It is listed below and will be tested if you select it.", "3) gpt-5.4  (not finished)"},
-		{true, "zh_CN.UTF-8", "gpt-5.4 还没有返回。它仍列在下面，选择后会再测一次。", "3) gpt-5.4（未测完）"},
-	} {
-		t.Setenv("LC_ALL", tc.lang)
-		t.Setenv("LANG", tc.lang)
-		var stderr bytes.Buffer
-		got, clear, err := pickModel(bufio.NewReader(strings.NewReader("3\n")), &stderr, "Codex / ChatGPT", "gpt", models, tc.zh, "", "", "", probe, "")
-		if err != nil || clear || got != "gpt-5.4" {
-			t.Fatalf("zh %v id %q clear %v err %v\n%s", tc.zh, got, clear, err, stderr.String())
-		}
-		text := stderr.String()
-		if !strings.Contains(text, tc.notice) || !strings.Contains(text, tc.mark) || !strings.Contains(text, "gpt-5.5") {
-			t.Fatalf("menu:\n%s", text)
-		}
 	}
 }
 
@@ -1601,66 +1179,5 @@ func TestTestFallsBackWhenTheNewestHangs(t *testing.T) {
 	}
 	if !strings.Contains(out, "Passed.") || !strings.Contains(out, "gpt-5.4") || !strings.Contains(out, "grok-4") || !strings.Contains(out, "gemini-3-flash") {
 		t.Fatalf("report:\n%s", out)
-	}
-}
-
-func TestWizardDoesNotRetestAModelThatAlreadyFailed(t *testing.T) {
-	t.Setenv("LC_ALL", "en_US.UTF-8")
-	t.Setenv("LANG", "en_US.UTF-8")
-	var mu sync.Mutex
-	counts := map[string]int{}
-	const catalog = `{"data":[{"id":"gemini-2.5-pro"},{"id":"gemini-3-flash"},{"id":"gemini-3.8-flash"}]}`
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		model := ""
-		if r.URL.Path == "/v1/models" && r.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, catalog)
-			return
-		}
-		if strings.Contains(r.URL.Path, "/models/") {
-			path := r.URL.Path
-			if i := strings.Index(path, "/models/"); i >= 0 {
-				model = strings.TrimSuffix(path[i+len("/models/"):], ":generateContent")
-			}
-		}
-		if model != "" {
-			mu.Lock()
-			counts[model]++
-			mu.Unlock()
-		}
-		if model == "gemini-3.8-flash" {
-			select {
-			case <-r.Context().Done():
-			case <-time.After(20 * time.Second):
-			}
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"pong"}]}}]}`)
-	}))
-	defer srv.Close()
-	stubCLIs(t, func(name string) (string, error) {
-		if name == "npm" {
-			return "/usr/bin/npm", nil
-		}
-		return "", os.ErrNotExist
-	}, func(context.Context, io.Writer, io.Writer, string, ...string) error { return nil })
-	withTerminal(t)
-	start := time.Now()
-	stdout, stderr, code := runWizard(t, t.TempDir(), "", wizardCustom("4", srv.URL+"\n"+testgate.GoodKey+"\n\nn\n"))
-	elapsed := time.Since(start)
-	if code != 0 {
-		t.Fatalf("wizard %d after %s\n%s\n%s", code, elapsed, stdout, stderr)
-	}
-	if elapsed > 20*time.Second {
-		t.Fatalf("wizard took %s; the post-write test waited on a model selection had already skipped", elapsed)
-	}
-	if strings.Contains(stdout+stderr, "Roll back") || strings.Contains(stdout+stderr, "connectivity test failed") {
-		t.Fatalf("wizard offered to roll back:\n%s\n%s", stdout, stderr)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if counts["gemini-3.8-flash"] != 1 || counts["gemini-3-flash"] < 1 {
-		t.Fatalf("counts %v", counts)
 	}
 }

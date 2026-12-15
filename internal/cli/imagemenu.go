@@ -247,7 +247,7 @@ func promptImageDetails(e env, in *bufio.Reader, targets []apps.ID, draft *image
 					fmt.Sprintf("这个令牌的模型列表（%d 个）里没有本 Skill 能用 Images 接口（POST /v1/images/generations、/v1/images/edits）调用的绘画模型。", len(models)),
 				))
 			}
-			pick, err := chooseImageModel(in, stderr, base, visible, current, protocol)
+			pick, err := e.chooseImageModel(in, base, visible, current, protocol)
 			if errors.Is(err, errBack) {
 				continue
 			}
@@ -417,10 +417,14 @@ func loadImageModels(stderr io.Writer, base, key string) []gateway.Model {
 		fmt.Fprintln(stderr, ui("Could not load the model list: ", "无法获取模型列表：")+reason)
 		return nil
 	}
+	if len(models) == 0 {
+		fmt.Fprintln(stderr, emptyCatalogLine())
+	}
 	return models
 }
 
-func chooseImageModel(in *bufio.Reader, stderr io.Writer, base string, visible []string, current, protocol string) (imageModelPick, error) {
+func (e env) chooseImageModel(in *bufio.Reader, base string, visible []string, current, protocol string) (imageModelPick, error) {
+	stderr := e.stderr
 	host := imageconfig.Host(base)
 	type entry struct {
 		label  string
@@ -497,7 +501,7 @@ func chooseImageModel(in *bufio.Reader, stderr io.Writer, base string, visible [
 		if n < manual {
 			return imageModelPick{id: entries[n-1].id, listed: entries[n-1].listed}, nil
 		}
-		id, err := promptImageModelID(in, stderr, protocol, visible)
+		id, err := e.promptImageModelID(in, protocol, visible)
 		if errors.Is(err, errBack) {
 			continue
 		}
@@ -509,9 +513,10 @@ func chooseImageModel(in *bufio.Reader, stderr io.Writer, base string, visible [
 }
 
 // promptImageModelID accepts manual IDs that match the selected protocol rules.
-func promptImageModelID(in *bufio.Reader, stderr io.Writer, protocol string, visible []string) (string, error) {
+func (e env) promptImageModelID(in *bufio.Reader, protocol string, visible []string) (string, error) {
+	stderr := e.stderr
 	for {
-		line, err := readBackLine(in, stderr, ui("Model ID: ", "模型ID："))
+		line, err := e.readModelLine(in, ui("Model ID: ", "模型ID："))
 		if err != nil {
 			return "", err
 		}

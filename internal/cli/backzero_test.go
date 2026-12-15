@@ -160,7 +160,7 @@ func TestAskKeyBack(t *testing.T) {
 						provider: provider.CustomID,
 						baseURL:  "https://gw.example.com",
 					}
-					_, _, err := s.askKey(apps.Info{Title: "Codex / ChatGPT", ModelKind: kind}, "", "")
+					_, err := s.askKey(apps.Info{Title: "Codex / ChatGPT", ModelKind: kind}, "", "")
 					if !errors.Is(err, errBack) {
 						t.Fatalf("err %v\n%s", err, out.String())
 					}
@@ -216,7 +216,7 @@ func TestTextPromptsReturnOnBack(t *testing.T) {
 			return err
 		},
 		"model picker": func(in *bufio.Reader, out io.Writer) error {
-			_, _, err := pickModel(in, out, "Codex", "gpt", nil, promptLocaleZH(), "https://gw.example.com", "fake", "", familyProbe{}, "")
+			_, _, err := (env{stderr: out}).pickModel(in, "Codex", "gpt", nil, promptLocaleZH(), "")
 			return err
 		},
 		"image address": func(in *bufio.Reader, out io.Writer) error {
@@ -224,7 +224,7 @@ func TestTextPromptsReturnOnBack(t *testing.T) {
 			return err
 		},
 		"image model id": func(in *bufio.Reader, out io.Writer) error {
-			_, err := promptImageModelID(in, out, imageconfig.ProtocolImages, nil)
+			_, err := (env{stderr: out}).promptImageModelID(in, imageconfig.ProtocolImages, nil)
 			return err
 		},
 		"skill replace confirm": func(in *bufio.Reader, out io.Writer) error {
@@ -238,7 +238,14 @@ func TestTextPromptsReturnOnBack(t *testing.T) {
 				t.Run(l.name+"/"+name+"/"+line, func(t *testing.T) {
 					setBackLang(t, l.lang)
 					var out bytes.Buffer
-					err := step(bufio.NewReader(strings.NewReader(line+"\n")), &out)
+					input := line + "\n"
+					if strings.Contains(name, "model") {
+						input = fakeBackKey + "\n" + input
+					}
+					err := step(bufio.NewReader(strings.NewReader(input)), &out)
+					if strings.Contains(name, "model") && (!strings.Contains(out.String(), modelTokenLine()) || strings.Contains(out.String(), fakeBackKey)) {
+						t.Fatal("missing warning or leaked token")
+					}
 					if !errors.Is(err, errBack) {
 						t.Fatalf("err %v\n%s", err, out.String())
 					}

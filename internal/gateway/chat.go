@@ -72,19 +72,29 @@ func (m Model) IsChat() bool {
 	return chatByID(m.ID)
 }
 
-// FamilyIDs is the shared list for one program's model picker.
+// FamilyIDs is the candidate list for connectivity checks.
 // FilterChat runs first, then the family needle (gpt, claude, gemini, grok)
 // is applied the same way as FilterIDs. If that leaves nothing, the family
 // list from before FilterChat is returned. GPT models older than gpt-5.4 are
 // removed from both lists. The result is newest version first.
 func FamilyIDs(models []Model, kind string) []string {
+	return familyIDs(models, kind, eligibleFamily)
+}
+
+func CatalogIDs(models []Model, kind string) []string {
+	return familyIDs(models, kind, func(ids []string) []string {
+		sortNewest(ids)
+		return ids
+	})
+}
+
+func familyIDs(models []Model, kind string, order func([]string) []string) []string {
 	if kind == "chat" {
-		return eligibleFamily(ModelIDs(FilterChat(models)))
+		return order(ModelIDs(FilterChat(models)))
 	}
-	all := eligibleFamily(FilterIDs(ModelIDs(models), kind))
-	chat := eligibleFamily(FilterIDs(ModelIDs(FilterChat(models)), kind))
+	chat := order(FilterIDs(ModelIDs(FilterChat(models)), kind))
 	if len(chat) == 0 {
-		return all
+		return order(FilterIDs(ModelIDs(models), kind))
 	}
 	return chat
 }

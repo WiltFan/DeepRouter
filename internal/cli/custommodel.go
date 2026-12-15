@@ -1,15 +1,13 @@
 package cli
 
 import (
-	"context"
+	"bufio"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/zfg5118/deeprouter/internal/gateway"
 )
 
 // codexChatDiscussion is OpenAI's notice that Codex dropped Chat Completions.
@@ -46,10 +44,43 @@ var errModelIDInvalid = errors.New("invalid model id")
 // maxModelIDLen bounds a typed or flag model id.
 const maxModelIDLen = 200
 
-// validateModelID checks a model id the user typed or passed with a flag.
-// The gateway list does not matter: an unlisted id is allowed and is then
-// tested. Rejected: empty, a yes/no/quit answer, whitespace, control
-// characters (including newlines), invalid UTF-8, and over-long input.
+func (e env) readModelLine(in *bufio.Reader, prompt string) (string, error) {
+	backHint(e.stderr)
+	for {
+		fmt.Fprint(e.stderr, prompt)
+		var line string
+		var err error
+		if file, ok := e.stdin.(*os.File); ok && isTerminal(file) && in.Buffered() == 0 {
+			line, err = readMasked(file, e.stderr)
+			if errors.Is(err, errMaskedUnavailable) {
+				return "", errors.New(ui("Could not hide model input. Check your terminal settings.", "无法隐藏模型输入，请检查终端设置。"))
+			}
+			line = strings.TrimSpace(line)
+		} else {
+			line, err = readLine(in, e.stderr, "")
+		}
+		if err != nil {
+			return "", err
+		}
+		if backCommand(line) {
+			return "", errBack
+		}
+		if !looksLikeToken(line) {
+			return line, nil
+		}
+		fmt.Fprintln(e.stderr, modelTokenLine())
+	}
+}
+
+func looksLikeToken(value string) bool {
+	value = strings.TrimSpace(value)
+	return strings.HasPrefix(strings.ToLower(value), "sk-") || utf8.RuneCountInString(value) > 64
+}
+
+func modelTokenLine() string {
+	return ui("This looks like a token, not a model id. Please enter it again.", "这看起来是令牌，不是模型 id，请重新输入")
+}
+
 func validateModelID(s string) error {
 	if s == "" {
 		return fmt.Errorf("%w: empty", errModelIDInvalid)
@@ -89,6 +120,9 @@ func validateFlagModel(flagName, raw string, explicit bool) error {
 	if v == "" || strings.EqualFold(v, "default") {
 		return nil
 	}
+	if looksLikeToken(v) {
+		return errors.New(modelTokenLine())
+	}
 	if err := validateModelID(raw); err != nil {
 		// A surrounding space is trimmed, but a newline or control
 		// character anywhere is refused.
@@ -100,68 +134,4 @@ func validateFlagModel(flagName, raw string, explicit bool) error {
 		}
 	}
 	return nil
-}
-
-// modelPassedLine is printed only after id answered the probe on route.
-func modelPassedLine(id, route string) string {
-	return ui(
-		fmt.Sprintf("%s answered a test request on %s.", id, route),
-		fmt.Sprintf("%s 已通过测试（%s）。", id, route),
-	)
-}
-
-// modelFailureLine says why id did not pass its probe. It separates a
-// timeout, a rejected parameter, a route the gateway does not serve, and
-// any other failure. It never says the model works.
-func modelFailureLine(id string, check gateway.Check) string {
-	route := strings.TrimSpace(check.Method + " " + check.Path)
-	hint := closed(localHint(check))
-	switch gateway.ClassifyFailure(check) {
-	case gateway.FailureTimeout:
-		return ui(
-			fmt.Sprintf("Test failed: %s did not answer on %s before the timeout, or the gateway could not be reached. %s", id, route, hint),
-			fmt.Sprintf("测试失败：%s 在超时前没有在 %s 上应答，或无法连接网关。%s", id, route, hint),
-		)
-	case gateway.FailureParameter:
-		return ui(
-			fmt.Sprintf("Parameter not supported: the gateway rejected a parameter of the %s test request for %s (for example reasoning.effort). %s The model was not confirmed.", route, id, hint),
-			fmt.Sprintf("参数不支持：网关拒绝了 %s 测试请求中 %s 的某个参数（例如 reasoning.effort）。%s模型没有通过确认。", route, id, hint),
-		)
-	case gateway.FailureProtocol:
-		return ui(
-			fmt.Sprintf("Protocol not supported: the gateway does not serve %s for %s. %s The client calls this route, so this id cannot be used with it.", route, id, hint),
-			fmt.Sprintf("协议不兼容：网关没有为 %s 提供 %s。%s客户端调用的就是这个接口，所以不能使用这个 id。", id, route, hint),
-		)
-	default:
-		return ui(
-			fmt.Sprintf("Test failed: %s did not answer a test request on %s. %s", id, route, hint),
-			fmt.Sprintf("测试失败：%s 没有通过 %s 测试请求。%s", id, route, hint),
-		)
-	}
-}
-
-// modelUntestedLine is a custom id that could not be tested at all, so it
-// is not saved.
-func modelUntestedLine(id string) string {
-	return ui(
-		fmt.Sprintf("%s has not been tested, so it cannot be saved. A custom model id must answer a test request first.", id),
-		fmt.Sprintf("%s 还没有测试，不能保存。自定义模型 id 必须先通过测试请求。", id),
-	)
-}
-
-// probeOfficialModel tests one model id on an official API preset. Tests
-// replace it so a fake key never leaves the process.
-var probeOfficialModel = func(providerID, baseURL, key, family, wire, id string) gateway.Check {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	ep, err := gateway.ParseBase(baseURL)
-	if err != nil {
-		return gateway.Check{Hint: err.Error(), Detail: id}
-	}
-	return gateway.ProbeOfficialID(ctx, providerID, gateway.ProbeOptions{
-		Endpoints: ep,
-		APIKey:    key,
-		CodexWire: wire,
-		Timeout:   20 * time.Second,
-	}, family, wire, id)
 }

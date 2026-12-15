@@ -59,7 +59,7 @@ func TestPromptModelOmitsNonChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	id, clear, err := promptModel(bufio.NewReader(strings.NewReader("1\n")), &stderr, "Grok Build", "grok", catalog, false, "", "", "")
+	id, clear, err := (env{stderr: &stderr}).pickModel(bufio.NewReader(strings.NewReader("1\n")), "Grok Build", "grok", catalog, false, "")
 	if err != nil || clear || id != "grok-4" {
 		t.Fatalf("option 1 id %q clear %v err %v\n%s", id, clear, err, stderr.String())
 	}
@@ -67,12 +67,12 @@ func TestPromptModelOmitsNonChat(t *testing.T) {
 		t.Fatalf("grok menu still offers the client default:\n%s", stderr.String())
 	}
 	stderr.Reset()
-	id, clear, err = promptModel(bufio.NewReader(strings.NewReader("\n")), &stderr, "Grok Build", "grok", catalog, false, "", "", "")
+	id, clear, err = (env{stderr: &stderr}).pickModel(bufio.NewReader(strings.NewReader("\n")), "Grok Build", "grok", catalog, false, "")
 	if err != nil || clear || id != "grok-4" {
 		t.Fatalf("enter id %q clear %v err %v\n%s", id, clear, err, stderr.String())
 	}
 	stderr.Reset()
-	id, clear, err = promptModel(bufio.NewReader(strings.NewReader("2\n")), &stderr, "Grok Build", "grok", catalog, false, "", "", "")
+	id, clear, err = (env{stderr: &stderr}).pickModel(bufio.NewReader(strings.NewReader("2\n")), "Grok Build", "grok", catalog, false, "")
 	if err != nil || clear || id != "grok-vision-image" {
 		t.Fatalf("id %q clear %v err %v\n%s", id, clear, err, stderr.String())
 	}
@@ -81,7 +81,7 @@ func TestPromptModelOmitsNonChat(t *testing.T) {
 		t.Fatalf("menu:\n%s", text)
 	}
 	stderr.Reset()
-	id, clear, err = promptModel(bufio.NewReader(strings.NewReader("default\n1\n")), &stderr, "Grok Build", "grok", catalog, false, "", "", "")
+	id, clear, err = (env{stderr: &stderr}).pickModel(bufio.NewReader(strings.NewReader("default\n1\n")), "Grok Build", "grok", catalog, false, "")
 	if err != nil || clear || id != "grok-4" || !strings.Contains(stderr.String(), "Grok Build needs a specific model") {
 		t.Fatalf("default id %q clear %v err %v\n%s", id, clear, err, stderr.String())
 	}
@@ -99,7 +99,7 @@ func TestPromptModelOmitsNonChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	id, clear, err = promptModel(bufio.NewReader(strings.NewReader("1\n")), &stderr, "Grok Build", "grok", fallback, false, "", "", "")
+	id, clear, err = (env{stderr: &stderr}).pickModel(bufio.NewReader(strings.NewReader("1\n")), "Grok Build", "grok", fallback, false, "")
 	if err != nil || clear || id != "grok-2-image" {
 		t.Fatalf("fallback id %q clear %v err %v\n%s", id, clear, err, stderr.String())
 	}
@@ -252,7 +252,7 @@ func TestWizardPromptsInChineseWhenLocaleIsZH(t *testing.T) {
 	if strings.Contains(stderr, "Choose which programs") {
 		t.Fatalf("english intro:\n%s", stderr)
 	}
-	if !strings.Contains(stdout, "然后运行：") || !strings.Contains(stdout, "通过。") {
+	if !strings.Contains(stdout, "然后运行：") || strings.Contains(stdout, "通过。") {
 		t.Fatalf("stdout:\n%s", stdout)
 	}
 	if strings.Contains(stdout, "Passed.") || strings.Contains(stdout, "Then run:") {
@@ -746,7 +746,7 @@ func TestWizardAcceptsDefaults(t *testing.T) {
 	if !strings.Contains(stderr, "Programs [1]:") || !strings.Contains(stderr, "Enter the gateway token (") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
-	for _, needle := range []string{"Passed.", "Then run:  codex", "Codex key    ready", "POST /v1/responses"} {
+	for _, needle := range []string{"Then run:  codex", "Codex key    ready"} {
 		if !strings.Contains(stdout, needle) {
 			t.Fatalf("missing %q\n%s", needle, stdout)
 		}
@@ -757,8 +757,8 @@ func TestWizardAcceptsDefaults(t *testing.T) {
 	if strings.Contains(stdout, "Then run:  claude") || strings.Contains(stdout, "Or run:    codex") {
 		t.Fatalf("stdout configured Claude:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "GET /v1/models") || strings.Contains(stdout, "POST /v1/messages") {
-		t.Fatalf("codex-only probe:\n%s", stdout)
+	if strings.Contains(stdout, "GET /v1/models") || strings.Contains(stdout, "POST /v1/") {
+		t.Fatalf("unexpected wizard probe:\n%s", stdout)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("claude settings: %v", err)
@@ -1270,8 +1270,8 @@ func TestWizardMissingNpmWarnsWithoutAsking(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 		}
-		if !strings.Contains(stdout, "Passed.") {
-			t.Fatalf("probe:\n%s", stdout)
+		if strings.Contains(stdout, "Passed.") {
+			t.Fatalf("unexpected probe:\n%s", stdout)
 		}
 		cfg := mustRead(t, filepath.Join(home, ".codex", "config.toml"))
 		if !strings.Contains(cfg, srv.URL) {
@@ -1302,8 +1302,8 @@ func TestWizardMissingNpmWarnsWithoutAsking(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("wizard %d\n%s\n%s", code, stdout, stderr)
 		}
-		if !strings.Contains(stdout, "通过。") {
-			t.Fatalf("probe:\n%s", stdout)
+		if strings.Contains(stdout, "通过。") {
+			t.Fatalf("unexpected probe:\n%s", stdout)
 		}
 		text := stdout + stderr
 		for _, absent := range []string{"用 npm 安装", "npmmirror", "registry.npmmirror.com", "Install missing CLIs with npm?"} {
@@ -2525,7 +2525,7 @@ func TestNoticeSeparatesCLIAndDesktopPresence(t *testing.T) {
 	}
 }
 
-func TestWizardGeminiOnlySummaryNoticeAndProbe(t *testing.T) {
+func TestWizardGeminiOnlySummaryNoticeWithoutProbe(t *testing.T) {
 	home := t.TempDir()
 	mustMkdir(t, filepath.Join(home, ".deeprouter"))
 	mustWrite(t, filepath.Join(home, ".deeprouter", "config.json"), "{\n  \"version\": 1,\n  \"active_profile\": \"openai\",\n  \"profiles\": [\n    {\"name\": \"openai\", \"label\": \"OpenAI\", \"base_url\": \"https://deeprouter.top\", \"api_key\": \""+testgate.GoodKey+"\", \"wire_api\": \"responses\"}\n  ]\n}\n", 0o600)
@@ -2566,7 +2566,7 @@ func TestWizardGeminiOnlySummaryNoticeAndProbe(t *testing.T) {
 	if !strings.Contains(stdout, "Configured Antigravity CLI.") || strings.Contains(stdout, "Configured openai (OpenAI)") {
 		t.Fatalf("summary:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "/v1beta/models/gemini-2.5-pro:generateContent") || !strings.Contains(stdout, "Passed.") || !strings.Contains(stdout, "Then run:  agy") {
+	if strings.Contains(stdout, "generateContent") || strings.Contains(stdout, "Passed.") || !strings.Contains(stdout, "Then run:  agy") {
 		t.Fatalf("probe:\n%s", stdout)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(err) {
@@ -2583,7 +2583,7 @@ func TestWizardGeminiOnlySummaryNoticeAndProbe(t *testing.T) {
 	}
 }
 
-func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
+func TestWizardSelectionScopesNotices(t *testing.T) {
 	withTerminal(t)
 	srv := testgate.New()
 	defer srv.Close()
@@ -2613,10 +2613,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			npm:       "n",
 			wantOut: []string{
 				"Configured Codex / ChatGPT.",
-				"GET /v1/models",
-				"POST /v1/responses",
-				"gpt-5.4",
-				"Passed.",
 				"Then run:  codex",
 				"Quit and reopen Codex / ChatGPT.",
 			},
@@ -2648,10 +2644,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			npm:       "n",
 			wantOut: []string{
 				"Configured Codex / ChatGPT.",
-				"GET /v1/models",
-				"POST /v1/responses",
-				"gpt-5.4",
-				"Passed.",
 			},
 			forbidOut: []string{
 				"gpt-4.1",
@@ -2674,9 +2666,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			wantNPM:   "npm install -g @anthropic-ai/claude-code",
 			wantOut: []string{
 				"Configured Claude Code.",
-				"POST /v1/messages",
-				"claude-fable-5",
-				"Passed.",
 				"Then run:  claude",
 			},
 			forbidOut: []string{
@@ -2706,9 +2695,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			models:    []string{""},
 			wantOut: []string{
 				"Configured Claude Desktop.",
-				"POST /v1/messages",
-				"claude-fable-5",
-				"Passed.",
 				"Quit and reopen Claude Desktop.",
 			},
 			forbidOut: []string{
@@ -2737,9 +2723,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			grokModel: "grok-4",
 			wantOut: []string{
 				"Configured Grok Build.",
-				"POST /v1/chat/completions",
-				"grok-4",
-				"Passed.",
 				"Then run:  grok",
 			},
 			forbidOut: []string{
@@ -2755,7 +2738,7 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			wantErr: []string{
 				"grok: not found on PATH or in standard bin directories.",
 				grokHint,
-				"Grok Build model (Enter selects the newest model that answered, grok-4):",
+				"Grok Build model (Enter selects grok-4):",
 				"  1) grok-4",
 			},
 			forbidErr: []string{
@@ -2772,8 +2755,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			models:    []string{""},
 			wantOut: []string{
 				"Configured Antigravity CLI.",
-				"/v1beta/models/gemini-2.5-pro:generateContent",
-				"Passed.",
 				"Then run:  agy",
 			},
 			forbidOut: []string{
@@ -2799,12 +2780,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			wantNPM:   "npm install -g @anthropic-ai/claude-code @openai/codex",
 			wantOut: []string{
 				"Configured Claude Code, Codex / ChatGPT.",
-				"GET /v1/models",
-				"POST /v1/responses",
-				"POST /v1/messages",
-				"gpt-5.4",
-				"claude-fable-5",
-				"Passed.",
 				"Then run:  claude",
 				"Or run:    codex",
 				"Quit and reopen Codex / ChatGPT.",
@@ -2833,10 +2808,6 @@ func TestWizardSelectionScopesProbeAndNotices(t *testing.T) {
 			agyUnset:  true,
 			wantOut: []string{
 				"Configured Grok Build, Antigravity CLI.",
-				"POST /v1/chat/completions",
-				"grok-4",
-				"/v1beta/models/gemini-2.5-pro:generateContent",
-				"Passed.",
 				"Then run:  grok",
 				"Then run:  agy",
 			},
@@ -3284,24 +3255,6 @@ func stubOfficialStatus(t *testing.T, status int) {
 		return gateway.Check{OK: false, Status: status, URL: baseURL}, nil
 	}
 	t.Cleanup(func() { checkOfficialToken = prev })
-	stubOfficialModel(t, status)
-}
-
-// stubOfficialModel replaces the official model test. A 2xx status passes
-// the id on its client's route with no HTTP request.
-func stubOfficialModel(t *testing.T, status int) {
-	t.Helper()
-	prev := probeOfficialModel
-	probeOfficialModel = func(providerID, baseURL, key, family, wire, id string) gateway.Check {
-		if key == "" || strings.Contains(key, "\n") {
-			t.Errorf("official model check saw an empty or multiline key")
-		}
-		method, path, _ := strings.Cut(gateway.ProbeRoute(family, wire), " ")
-		check := gateway.Check{Method: method, Path: path, URL: baseURL, Detail: id, Status: status}
-		check.OK = status >= 200 && status < 300
-		return check
-	}
-	t.Cleanup(func() { probeOfficialModel = prev })
 }
 
 func TestOfficialTokenRejectedWritesNothing(t *testing.T) {

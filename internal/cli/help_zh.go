@@ -84,9 +84,8 @@ const setupHelpZH = `用法：deeprouter setup [参数]
 写入一个网关配置。不带 --apps 时写入该平台的默认程序：Codex / ChatGPT，
 但 Anthropic/Claude 默认写 Claude Code 和 Claude Desktop，Google Gemini
 默认写 Antigravity CLI。--claude-only 写入 Claude Code 和 Claude Desktop。再次运行
-setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模型没有通过测试请求时，
-直接退出，不写入任何文件。没有传模型参数的程序不写入模型，客户端使用自己的
-默认模型；确认令牌时可能临时用一个能用的模型发请求，这个模型不会写入配置。
+setup 会原地更新同样的文件。通过拉取模型列表确认令牌。令牌被拒绝时不写入任何文件。
+手动输入模型 id 时只检查格式。多数程序省略模型参数时使用客户端默认模型。
 官方预设 openai、anthropic、gemini、xai 会向官方接口确认令牌，不获取模型列表
 来挑选。令牌被拒绝时不写入任何文件，包括 HTTP 401、403，以及服务商返回的
 密钥无效（Gemini 和 xAI 常用 HTTP 400）。连不上时，终端里会先询问；非交互
@@ -119,7 +118,7 @@ setup 会原地更新同样的文件。令牌被拒绝，或参数指定的模�
                          Claude Desktop 的模型。默认跟随 --claude-model。
                          "default" 会删除模型，使用客户端默认。
   --codex-model ID       Codex / ChatGPT 的模型。"default" 会删除它。
-  --grok-model ID        Grok Build 的模型 id。在网关上省略它时，写入检测通过的
+  --grok-model ID        Grok Build 的模型 id。在网关上省略它时，写入列表中的
                          最新模型。不能传 "default"。官方预设在省略它时仍不写模型。
   --antigravity-model ID 写入 Antigravity CLI 设置 customModels 的模型 id。
                          "default" 不写入任何模型，agy 保留自己的模型列表。
@@ -224,8 +223,7 @@ const modelsHelpZH = `用法：deeprouter models [参数]
 const switchHelpZH = `用法：deeprouter switch [参数]
 
 切换当前配置，或修改模型、协议。程序的配置文件会随之更新。
-写入之前会像 setup 一样确认令牌和要写入的每个模型。令牌被拒绝，或模型没有
-通过测试请求时，直接退出，不写入任何文件。
+写入之前会像 setup 一样拉取模型列表确认令牌。令牌被拒绝时不写入任何文件。模型 id 只检查格式。
 
 参数：
   --profile NAME

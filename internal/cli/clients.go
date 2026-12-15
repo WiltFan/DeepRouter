@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/zfg5118/deeprouter/internal/apply"
 	"github.com/zfg5118/deeprouter/internal/apps"
@@ -193,19 +192,7 @@ func (s *session) askProtocol(info apps.Info, current string) (string, error) {
 func (s *session) askClientModel(info apps.Info, key, protocol string, current ...choice) (string, error) {
 	var ids []string
 	if !provider.IsOfficial(s.provider) {
-		models, cached := s.catalogs[key]
-		if !cached && !s.clientCatalogFailed[key] {
-			var err error
-			models, _, err = fetchModels(s.baseURL, key, 30*time.Second)
-			if err == nil {
-				s.catalogs[key] = models
-			} else {
-				if s.clientCatalogFailed == nil {
-					s.clientCatalogFailed = make(map[string]bool)
-				}
-				s.clientCatalogFailed[key] = true
-			}
-		}
+		models := s.catalogs[key]
 		seen := map[string]bool{}
 		for _, candidate := range gateway.FilterChat(models) {
 			if !matchesCatalogProtocol(candidate, protocol) {
@@ -228,7 +215,7 @@ func (s *session) askClientModel(info apps.Info, key, protocol string, current .
 		if len(current) > 0 {
 			fmt.Fprintln(s.e.stderr, ui("Enter keeps the current model: ", "回车保留当前模型：")+current[0].model)
 		}
-		id, err := readBackLine(s.in, s.e.stderr, ui(info.Title+" model ID: ", info.Title+" 模型 ID："))
+		id, err := s.e.readModelLine(s.in, ui(info.Title+" model ID: ", info.Title+" 模型 ID："))
 		if err != nil {
 			return "", err
 		}
@@ -241,11 +228,6 @@ func (s *session) askClientModel(info apps.Info, key, protocol string, current .
 		id = clientconfig.ModelID(protocol, strings.TrimSpace(id))
 		if !validClientModel(info.ID, id) {
 			fmt.Fprintln(s.e.stderr, ui("Enter a concrete model ID.", "请输入具体模型 ID。"))
-			continue
-		}
-		check := probeOne(s.baseURL, key, protocol, "", id)
-		if !check.OK {
-			fmt.Fprintln(s.e.stderr, modelFailureLine(id, check))
 			continue
 		}
 		return id, nil

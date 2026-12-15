@@ -159,26 +159,26 @@ DeepRouter
 3. 只有自定义平台才问网关地址。提示是 `网关地址（直接回车使用 https://deeprouter.top，或填写其他兼容接口）：`。任何兼容的接口地址都可以。格式不对会要求重填。从这个地址拉不到模型列表时，会再问一次地址（`网关地址（直接回车重试 …）：`）。其它平台，包括官方直连，都跳过这一问，直接用该平台的地址。
 4. **对每一个选中的程序单独**询问令牌和模型。提示会写明平台，例如 `请输入 WolfAI 的令牌（在 wolfai.top 创建），用于 Codex / ChatGPT：`（英文是 `Enter the WolfAI token (create one at wolfai.top) for Codex / ChatGPT: `）。自定义网关则写明地址：`请输入该网关的令牌（https://gateway.example.com），用于 Codex / ChatGPT：`。别的平台保存的令牌不会被拿来用。同一平台已有令牌时，会在方括号里显示，例如 `……，用于 Codex / ChatGPT [sk-****Mc04]：`，直接回车保留，并打印 `已保留（sk-****abcd，51 个字符）`。输入时每个字符回显一个 `*`。提交后打印 `已输入（sk-****abcd，51 个字符）`。后面的程序如果还没有自己的令牌，提示是 `Claude Code 令牌（直接回车沿用 sk-****Mc04）：`，回车沿用上一个程序刚确定的令牌，并打印 `已沿用（sk-****abcd，51 个字符）`。什么都不输入就回车时，打印 `令牌不能为空，请重新输入。`，再问一次。
 
-   令牌先当场检查：向导拉取模型列表，并发送很小的测试请求。网关返回 401 或 403 时，会打印网关给的原因，例如 `网关拒绝了这个令牌（401）。网关返回：Invalid token`，或 `网关拒绝了这个令牌（403）：额度不足或没有权限。`，然后要求重新输入令牌。测试请求会同时探测最多八个该家族的对话模型，按版本从新到旧（例如 gemini-3.8-flash 在 gemini-2.5 前面），网关推荐的 id 不再插队。每个请求有较短的超时，某个模型超时就跳过，不会把后面的请求拖成排队。低于 gpt-5.4 的 GPT 模型（gpt-4.x、gpt-5.0 到 gpt-5.3，以及 gpt-4.1-mini 这类名字）不进入候选。gpt-5.4、gpt-5.4-mini 和更新的版本会测。Codex 的测试请求与实际请求一致，走 POST /v1/responses，并带上 reasoning.effort=medium；不接受这个参数的模型会在这里失败并被跳过。没有应答的模型会说明原因，例如 `已跳过 gpt-5.5：503 没有可用渠道。网关返回：……`，并且不出现在列表里。模型问题是这样的：
+   向导通过拉取模型列表检查令牌。网关返回 401 或 403 时，会显示原因并请你重新输入令牌。匹配的模型按版本从新到旧排列，列表中的每一项都可以选择。
 
    ```text
    Codex / ChatGPT 模型（直接回车不指定模型，使用客户端默认）：
      1) 不指定模型（使用客户端默认）
-     2) gpt-5.5（已通过测试）
-     3) gpt-5.4（已通过测试）
+     2) gpt-5.5
+     3) gpt-5.4
    Codex / ChatGPT 模型 [1]:
    ```
 
-   也可以输入列表里没有的模型 id，名字里不必带 `gpt` 或 `claude`。它必须先在对应程序调用的接口上通过一次真实的测试请求才会保存：Codex / ChatGPT 是 `POST /v1/responses`，Claude Code 和 Claude Desktop 是 `POST /v1/messages`。超时、HTTP 错误，或 HTTP 200 但返回空内容或错误，都算失败：不保存，已有配置文件一字不改，并重新提问。`n`、`yes` 之类的回答、含空格或控制字符的输入不算模型 id。`--*-model` 标志也是同样的规则，`--skip-verify` 不会跳过这项测试。
+   也可以输入列表里没有的模型 id，名字里不必带 `gpt` 或 `claude`。保存时只检查格式。不能输入空格、控制字符或 `yes`、`n` 等回答。为防止误粘令牌，以 `sk-` 开头（不区分大小写）或超过 64 个字符的输入会被拦截。可以重新输入，也可以输入 `0` 返回。
 
-   Grok Build 没有这一项。列表从检测通过的模型开始，最新的排在第 1 项，直接回车就选它。输入 `default` 不会接受。一个都没有通过时必须输入模型 id，只按回车不能跳过。`deeprouter setup --apps grok` 不带 `--grok-model` 时，写入检测通过的最新模型；一个都没通过就以退出码 1 结束，不写任何文件。Claude Code、Claude Desktop、Antigravity CLI 和 Codex / ChatGPT 仍保留第 1 项。官方预设仍跳过模型问题，Grok Build 不写模型，因为官方预设不获取模型列表。
+   使用网关时，Grok Build 必须指定模型。回车选择列表中最新的 Grok 模型，未列出时请手动输入 id。`deeprouter setup --apps grok` 省略 `--grok-model` 时选择最新的 Grok 模型，未列出时以退出码 1 结束。不能传 `default`。官方预设省略该参数时不写模型。
 
-   OpenCode 和 Pi 的模型选择见下方专节。其他客户端使用官方预设时跳过模型选择。令牌被拒绝时会重新询问，包括 HTTP 401、403，以及服务商返回的密钥无效（Gemini 的 HTTP 400 `API_KEY_INVALID`、xAI 的 HTTP 400 incorrect API key）。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）才会说明需要海外网络；服务器有响应时不是网络问题。Codex / ChatGPT 已经有模型时，第 1 项是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`。第 1 项、直接回车或输入 `default` 都不写新的模型。Codex / ChatGPT 会保留已有的根表 `model` 行；除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型。列表里的每一项都通过了测试，并标着 `（已通过测试）`。一个都没有通过时，会说明超时和失败的模型已跳过，列表只剩第 1 项，这时可以手动输入模型 id（包括刚超时的那个），选中后先发一次测试请求。也可以直接输入列表里的 id。其它输入，例如 `n`、`yes` 或超出列表的序号，会打印 `这不是模型 id。请输入列表中的编号或 id，或直接回车。`（或 `模型 99 超出范围。……`），再问一次。网关没有列出这个家族的模型时，回车不指定模型，也可以输入一个 id。图片、视频、音频、向量、语音和审核模型不会出现，包括 id 里含 image、nano-banana、dall-e、sora、veo、imagen、embedding、tts、whisper、audio、realtime、moderation、flare、sunburst 的项。网关如果在模型对象上给了类型或能力字段，以那个字段为准。某个家族被滤空时，退回这个家族滤前的列表。同一个令牌只拉一次模型列表，每个家族也只测试一次。
+   OpenCode 和 Pi 的模型选择见下方专节。其他客户端使用官方预设时跳过模型选择。令牌被拒绝时会重新询问，包括 HTTP 401、403，以及服务商返回的密钥无效（Gemini 的 HTTP 400 `API_KEY_INVALID`、xAI 的 HTTP 400 incorrect API key）。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）才会说明需要海外网络；服务器有响应时不是网络问题。Codex / ChatGPT 已经有模型时，第 1 项是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`。第 1 项、直接回车或输入 `default` 都不写新的模型。Codex / ChatGPT 会保留已有的根表 `model` 行；除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型。也可以直接输入列表里的 id。其它输入，例如 `n`、`yes` 或超出列表的序号，会打印 `这不是模型 id。请输入列表中的编号或 id，或直接回车。`（或 `模型 99 超出范围。……`），再问一次。网关没有列出这个家族的模型时，回车不指定模型，也可以输入一个 id。图片、视频、音频、向量、语音和审核模型不会出现，包括 id 里含 image、nano-banana、dall-e、sora、veo、imagen、embedding、tts、whisper、audio、realtime、moderation、flare、sunburst 的项。网关如果在模型对象上给了类型或能力字段，以那个字段为准。某个家族被滤空时，退回这个家族滤前的列表。同一个令牌只拉一次模型列表。
 5. 写入之前会列出将要修改的文件，并打印 `修改前会留下备份。撤销请运行：deeprouter restore`（英文是 `A backup is saved first. Undo with: deeprouter restore`）。然后直接写入，不再询问 `继续写入？[Y/n]`。`deeprouter setup` 同样先列出文件和这条撤销命令，不等待确认。终端向导不改 shell 启动文件，但 Antigravity CLI（`agy`）例外，因为它从环境变量读 key 和基址。macOS 上的图形界面本来也不会读 `~/.zshrc`。
-6. 文件写入之后，DeepRouter 这类网关会对选中的程序做连通性测试。官方直连不获取模型列表来挑选，令牌在写入前已经确认过。没有指定模型的程序，用一个能应答的模型发测试请求，显示为 `gpt-5.4（仅用于测试，未写入配置）`，这个 id 不会写入。测试没通过时，向导说明文件已经写入，并给出 `1) 换一个模型` 和 `2) 撤销刚才的写入`（`选择 [2]:`）。选 `1` 会重新询问测试失败的那些程序的模型，写入后再测一次。直接回车、`2` 或 Ctrl-D 会把文件恢复成这次运行之前的样子，退出码是 1。
+6. 向导保存配置。如需检查连通性，请另行运行 `deeprouter test`。
 7. 选中的 npm CLI 如果还没安装，向导会先找 `npm`。系统里没有 `npm` 时，不问用 npm 安装，也不问 npmmirror，只说明如何安装 Node.js（自带 npm，`https://nodejs.org/`），向导仍然以退出码 0 结束。有 `npm` 时，会先打印将要执行的 `npm install -g ...`，再问 `用 npm 安装缺少的命令行工具？[y/N]`（英文是 `Install missing CLIs with npm? [y/N]`）。任何环境都默认否，只有回答 `y` 才安装。回答是之后，如果 npmjs.org 可能较慢（语言或时区像中国大陆，或者 npmjs.org 连不上），会提到 `npm config set registry https://registry.npmmirror.com`，并问 `这一次安装使用 https://registry.npmmirror.com ？[y/N]`。镜像问题也默认否，并说明这不会改已保存的 npm 配置。程序不会执行 `npm config set`。
 
-写入之前，在任何问题上按 Ctrl-D 都会取消，打印 `已取消配置，没有写入任何文件。`，退出码是 2。例外是令牌已经被拒绝之后，在重新输入令牌时按 Ctrl-D：退出码是 1，打印 `令牌被拒绝。没有写入配置。`，不再打印取消那一句。写入之前按 Ctrl-C 打印取消那一句，退出码是 130。写入之后、连通性测试通过之前按 Ctrl-C，会撤销刚才的写入（`已中断，已撤销刚才的写入。`），退出码是 130。测试通过之后再按 Ctrl-C（例如在 npm 问题上），文件保持写入后的样子，并说明这一点（`已中断。上面写入的文件保持不变。`）。
+写入之前，在任何问题上按 Ctrl-D 都会取消，打印 `已取消配置，没有写入任何文件。`，退出码是 2。例外是令牌已经被拒绝之后，在重新输入令牌时按 Ctrl-D：退出码是 1，打印 `令牌被拒绝。没有写入配置。`，不再打印取消那一句。写入之前按 Ctrl-C 打印取消那一句，退出码是 130。在 npm 安装提示处按 Ctrl-C 会保留已经写入的文件。
 
 脚本里用 `setup` 和标志：
 
@@ -202,7 +202,7 @@ LinkMesh（`https://www.linkmesh.org`）跑的是 sub2api，不是 new-api。不
 
 不带 `--apps` 的 `setup` 写入该平台的默认程序：网关、OpenAI 和 xAI 是 Codex / ChatGPT，Anthropic 是 Claude Code 和 Claude Desktop，Google Gemini 是 Antigravity CLI。向导的程序问题在平台之前，直接回车始终只选 Codex / ChatGPT。`--apps` 只写列出的程序，`--claude-only` 写 Claude Code 和 Claude Desktop。`--claude-only` 和 `--codex-only` 不能和 `--apps` 一起用。`setup` 不改 shell 启动文件，Antigravity CLI 除外。没传某个程序的模型标志时不写模型，和传 `default` 一样。Codex / ChatGPT 这时会保留已有的根表 `model` 行；明确传入模型 id 才会替换它。结束提示只有在这次确实改了 shell 启动文件时，才会说它不读取启动文件。npm 全局命令已经装好但不在 `PATH` 里时，提示会说明怎样把目录加进 `PATH`，并给出完整路径。
 
-`setup` 在写入 DeepRouter 这类网关之前先检查令牌：打印 `正在确认 <网关> 的令牌……`（英文是 `Checking the token at <gateway> ...`），然后拉取模型列表，并给每个程序发一次很小的请求。官方预设 `openai`、`anthropic`、`gemini`、`xai` 会向官方模型接口发一次请求，不提供模型列表来挑选。OpenAI 和 xAI 使用 `Authorization: Bearer`。Gemini 使用 `x-goog-api-key`。Anthropic 使用 `x-api-key` 和 `anthropic-version`，不发送 `Authorization`。返回 200 表示令牌被接受。令牌被拒绝时会说明，不写任何文件，退出码是 1，并且不会打印令牌。这包括 HTTP 401、403，以及服务商返回的密钥无效，例如 Gemini 的 HTTP 400 `API_KEY_INVALID` 和 xAI 的 HTTP 400 incorrect API key。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）时会说明官方接口需要能访问它们的网络（从中国大陆通常是海外网络）。服务器返回了其它 HTTP 状态时不是网络问题，不会出现这句提示。在终端里会询问是否继续写入；回答否时请检查网络或代理后重新运行，不会提到 `--skip-verify`。没有终端时退出码是 1，除非加了 `--skip-verify`。传了模型参数就按原样写入。Codex 已经有根表 `model` 行、又没传模型参数时，会说明保留这个已有模型。网关返回 401 或 403，或者 `--*-model` 指定的模型没有应答时，打印网关给的原因和 `没有写入配置。`，退出码是 1。没有指定模型的程序用一个能应答的模型测试，这个 id 不会写入；一个都没有应答时，会说明情况，配置仍会写入。Grok Build 是例外：写入检测通过的最新模型；一个都没有通过时不写任何文件。完全连不上网关时，会说明没能确认令牌，配置仍会写入，并提示网关可以访问后运行 `deeprouter test`。
+`setup` 在写入 DeepRouter 这类网关之前先检查令牌：打印 `正在确认 <网关> 的令牌……`（英文是 `Checking the token at <gateway> ...`），然后拉取模型列表。官方预设 `openai`、`anthropic`、`gemini`、`xai` 会向官方模型接口发一次请求，不提供模型列表来挑选。OpenAI 和 xAI 使用 `Authorization: Bearer`。Gemini 使用 `x-goog-api-key`。Anthropic 使用 `x-api-key` 和 `anthropic-version`，不发送 `Authorization`。返回 200 表示令牌被接受。令牌被拒绝时会说明，不写任何文件，退出码是 1，并且不会打印令牌。这包括 HTTP 401、403，以及服务商返回的密钥无效，例如 Gemini 的 HTTP 400 `API_KEY_INVALID` 和 xAI 的 HTTP 400 incorrect API key。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）时会说明官方接口需要能访问它们的网络（从中国大陆通常是海外网络）。服务器返回了其它 HTTP 状态时不是网络问题，不会出现这句提示。在终端里会询问是否继续写入；回答否时请检查网络或代理后重新运行，不会提到 `--skip-verify`。没有终端时退出码是 1，除非加了 `--skip-verify`。传了模型参数就按原样写入。Codex 已经有根表 `model` 行、又没传模型参数时，会说明保留这个已有模型。完全连不上网关时，会说明没能确认令牌，配置仍会写入，并提示网关可以访问后运行 `deeprouter test`。
 
 ## 命令
 
@@ -246,7 +246,7 @@ deeprouter setup \
 | `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`，逗号或空格分隔。旧的 `gemini`（Gemini CLI）id 已移除，传入会报错并指引改用 `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | 各程序共用的 key。某个程序没单独给 key 时用它 |
 | `--claude-code-key`、`--claude-desktop-key`、`--codex-key`、`--grok-key`、`--antigravity-key` | 只写入对应程序。省略时用共用 key |
-| `--claude-model`、`--claude-desktop-model`、`--codex-model`、`--grok-model`、`--antigravity-model` | 对应程序的模型 id。写入之前先发一次很小的测试请求，没有应答时 `setup` 以退出码 1 结束，不写任何文件。省略这个标志或传 `default` 时不写模型，但 `--grok-model` 除外：在网关上省略它会写入检测通过的最新 Grok Build 模型，传 `default` 会被拒绝。Codex / ChatGPT 保留已有的根表 `model` 行，传入具体模型 id 才会替换它。除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型：Claude Code 删掉 `ANTHROPIC_MODEL`。Antigravity CLI 不同：不写模型条目，也不删它设置里已有的 `customModelsConfig` 条目，`agy` 继续用自己的模型列表。Claude Desktop 删掉只有一项的 `inferenceModels`，并设置 `modelDiscoveryEnabled`；列了不止一个模型时保持不动。没传 `--claude-desktop-model` 时，`--claude-model` 也用于 Claude Desktop |
+| `--claude-model`、`--claude-desktop-model`、`--codex-model`、`--grok-model`、`--antigravity-model` | 对应程序的模型 id。只校验格式。省略这个标志或传 `default` 时不写模型，但 `--grok-model` 除外：在网关上省略它会写入列表中最新的 Grok Build 模型，传 `default` 会被拒绝。Codex / ChatGPT 保留已有的根表 `model` 行，传入具体模型 id 才会替换它。除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型：Claude Code 删掉 `ANTHROPIC_MODEL`。Antigravity CLI 不同：不写模型条目，也不删它设置里已有的 `customModelsConfig` 条目，`agy` 继续用自己的模型列表。Claude Desktop 删掉只有一项的 `inferenceModels`，并设置 `modelDiscoveryEnabled`；列了不止一个模型时保持不动。没传 `--claude-desktop-model` 时，`--claude-model` 也用于 Claude Desktop |
 | `--no-shell` | 为旧脚本保留。`setup` 只在配置 Antigravity CLI 时改 shell 启动文件，`--no-shell` 也不会跳过，因为 `agy` 从环境变量读 `GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL` |
 | `--claude-only` | 写 Claude Code 和 Claude Desktop，不写 Codex / ChatGPT。不能和 `--apps` 一起用 |
 | `--codex-only` | 只写 Codex / ChatGPT |
@@ -289,7 +289,7 @@ Claude Desktop 里的 Code 标签页不用这个文件接网关。
 
 ### OpenCode 和 Pi Coding CLI
 
-在向导中选择 OpenCode 或 Pi，再选择 DeepRouter、WolfAI、LinkMesh 或自定义地址，分别为每个客户端选择协议和模型。网关目录会按文本模型和所选协议筛出建议项，即使目录不可用，也可以手动输入未列出的模型 ID。写配置前会通过所选协议发出测试请求。OpenAI 和 xAI 官方预设提供两种 OpenAI 协议，Anthropic 和 Gemini 官方预设各自提供原生协议。
+在向导中选择 OpenCode 或 Pi，再选择 DeepRouter、WolfAI、LinkMesh 或自定义地址，分别为每个客户端选择协议和模型。网关目录会按文本模型和所选协议筛出建议项，即使目录不可用，也可以手动输入未列出的模型 ID。OpenAI 和 xAI 官方预设提供两种 OpenAI 协议，Anthropic 和 Gemini 官方预设各自提供原生协议。
 
 首次非交互配置用 `--apps opencode,pi` 选择程序，用 `--opencode-model ID`、`--pi-model ID` 填原始模型 ID，用 `--opencode-protocol NAME`、`--pi-protocol NAME` 分别指定协议。网关默认使用 `openai-completions`，同一平台重复配置时保留已保存的协议。`switch` 和 `profile add` 也支持模型和协议参数。自定义地址使用 `--provider custom --base-url URL`。`--opencode-key`、`--pi-key` 默认使用 setup 的令牌。模型 ID 可含上游命名空间（如 `vendor/model`），无需加上此处配置的平台前缀。Gemini 模型 ID 开头的 `models/` 会移除，由适配器组装路径。
 
@@ -368,7 +368,7 @@ key 放在 `experimental_bearer_token` 上，应用服务器和从图形界面�
 
 `~/.codex/auth.json`（或系统钥匙串，当 `cli_auth_credentials_store` 是 `keyring` 或 `auto`）是 ChatGPT / OpenAI API key 的登录缓存，不是自定义 provider 的凭据。本工具不把网关 key 写进去。
 
-当前 Codex / ChatGPT 走 Responses API，所以 `wire_api` 默认是 `responses`。当前 Codex 只接受 `responses`，会拒绝 `wire_api = "chat"`，所以本工具不会写入它：`--codex-wire-api chat` 以退出码 1 结束，所有文件保持原样。向导不会询问接口协议。向导里的连通性测试只调用这次选中的程序对应的端点。Codex / ChatGPT 检查 `GET /v1/models` 和 `POST /v1/responses`，和 Codex 自己用的接口一样。Claude Code 和 Claude Desktop 检查 `POST /v1/messages`。Grok Build 检查 `POST /v1/chat/completions`。Antigravity CLI 用 `x-goog-api-key` 检查 `POST /v1beta/models/{model}:generateContent`。没有指定模型时，测试用同家族里能应答的对话模型，并且不保存它。网关列表里没有对应家族的模型时跳过该检查，不算失败。`deeprouter test` 检查当前配置里保存的那些程序。
+当前 Codex / ChatGPT 走 Responses API，所以 `wire_api` 默认是 `responses`。当前 Codex 只接受 `responses`，会拒绝 `wire_api = "chat"`，所以本工具不会写入它：`--codex-wire-api chat` 以退出码 1 结束，所有文件保持原样。向导不会询问接口协议。`deeprouter test` 检查当前配置里保存的那些程序。
 
 ### Grok Build
 

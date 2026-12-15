@@ -50,13 +50,10 @@ func TestWizardClientManualModelWithoutCatalog(t *testing.T) {
 	for _, name := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME", "PI_CODING_AGENT_DIR"} {
 		t.Setenv(name, "")
 	}
-	gate := testgate.Handler()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
 			http.NotFound(w, r)
-		case "/v1beta/models/gemini-unlisted:generateContent", "/v1/responses":
-			gate.ServeHTTP(w, r)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -65,7 +62,7 @@ func TestWizardClientManualModelWithoutCatalog(t *testing.T) {
 	defer srv.Close()
 	answers := wizardCustom("5,6", srv.URL+"\n4\n"+testgate.GoodKey+"\nmodels/gemini-unlisted\n2\n\nvendor/unlisted\n")
 	_, errOut, code := runWizard(t, home, "", answers)
-	if code != 0 || strings.Contains(errOut, testgate.GoodKey) {
+	if code != 0 || strings.Contains(errOut, testgate.GoodKey) || !strings.Contains(errOut, "Could not list models") {
 		t.Fatalf("manual wizard setup failed (%d)", code)
 	}
 	openCode := mustRead(t, filepath.Join(home, ".config", "opencode", "opencode.json"))

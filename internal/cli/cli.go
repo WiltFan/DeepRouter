@@ -559,11 +559,11 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	touchGrok = apps.Contains(touched, apps.Grok)
 	touchAntigravity = apps.Contains(touched, apps.Antigravity)
 	// Omitted model flags leave the field unset so the client uses its own
-	// default. A probed id is not written back into the config.
+	// default.
 	// Codex is the exception: omitting the flag, or passing default, does
 	// not delete a root model line the user already has.
 	// Grok Build on a gateway is the other exception: omitting the flag
-	// writes the newest model that answered. "default" is rejected.
+	// writes the newest listed model. "default" is rejected.
 	// An official preset still omits the model, because it has no catalog.
 	if touchClaude && !claudeExplicit {
 		claude = ""
@@ -580,8 +580,8 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	grokAuto := false
 	if touchGrok && grokExplicit && clearGrok {
 		return 2, fmt.Errorf("%s", ui(
-			`Grok Build needs a model id. Omit --grok-model to use the newest model that answers. "default" is not accepted.`,
-			"Grok Build 必须指定模型 id。省略 --grok-model 会自动选用检测通过的最新模型，不能传 default。",
+			`Grok Build needs a model id. Omit --grok-model to use the newest listed model. "default" is not accepted.`,
+			"Grok Build 必须指定模型 id。省略 --grok-model 会自动选用列表中最新的模型，不能传 default。",
 		))
 	}
 	if touchGrok && !grokExplicit {
@@ -633,8 +633,10 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if err != nil {
 		return 2, err
 	}
+	listedKey := ""
 	if grokAuto {
-		picked, pickErr := e.pickNewestGrok(baseURL, grokKeyValue, wireAPI)
+		listedKey = grokKeyValue
+		picked, pickErr := e.pickNewestGrok(baseURL, grokKeyValue)
 		if pickErr != nil {
 			return 1, pickErr
 		}
@@ -727,7 +729,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	}
 	guard := e.guardInterrupts()
 	defer guard.stop()
-	if err := e.verifySetup(providerID, baseURL, wireAPI, writeChecks(prof, req), *skipVerify); err != nil {
+	if err := e.verifySetup(providerID, baseURL, writeChecks(prof, req), *skipVerify, listedKey); err != nil {
 		return 1, err
 	}
 	announceWrite(e.stderr, e, prof, req)
@@ -810,116 +812,38 @@ func writeChecks(prof store.Profile, req apply.Request) []setupCheck {
 	return checks
 }
 
-// verifySetup sends the requests the connectivity test would send, before
-// anything is written. A refused token (401, 403, or a provider response
-// that says the key is invalid) is an error and nothing is written.
-// A model id that will be written must answer a test request on the route
-// its client calls: POST /v1/responses for Codex, POST /v1/messages for
-// Claude Code and Claude Desktop. Any failure, including a timeout or an
-// unreachable gateway, writes nothing. When no model is set, one model of
-// that family must accept the token; that id is not saved. Only then, if
-// the gateway cannot be reached, setup still writes and says that the
-// token was not checked.
-func (e env) verifySetup(providerID, baseURL, wire string, checks []setupCheck, skipVerify bool) error {
+func (e env) verifySetup(providerID, baseURL string, checks []setupCheck, skipVerify bool, listedKey string) error {
 	if provider.IsOfficial(providerID) {
-		return e.verifyOfficial(providerID, baseURL, wire, checks, skipVerify)
+		return e.verifyOfficialKeys(providerID, baseURL, checks, skipVerify)
 	}
-	fmt.Fprintln(e.stderr, checkingTokenLine(baseURL))
-	catalogs := map[string][]gateway.Model{}
-	listed := map[string]bool{}
-	offline := map[string]bool{}
-	probed := map[string]bool{}
-	passed := map[string]bool{}
-	warnOffline := func(key string, check gateway.Check) {
-		offline[key] = true
-		fmt.Fprintln(e.stderr, ui(
-			"Could not reach the gateway, so the token was not checked: "+localHint(check),
-			"无法连接网关，没有确认令牌："+localHint(check),
-		))
-		fmt.Fprintln(e.stderr, ui(
-			"The config is written anyway. Run deeprouter test once the gateway is reachable.",
-			"配置仍会写入。网关可以访问后请运行 deeprouter test。",
-		))
-	}
-	// Models first, so an unreachable gateway cannot let one through.
-	for _, c := range checks {
-		if c.model == "" {
+	seen := map[string]bool{listedKey: true}
+	for _, check := range checks {
+		if seen[check.key] {
 			continue
 		}
-		id := c.key + "\x00" + c.family + "\x00" + c.model
-		if passed[id] {
-			continue
-		}
-		check := probeOne(baseURL, c.key, c.family, wire, c.model)
-		if err := modelCheckError(c.model, check); err != nil {
-			return err
-		}
-		passed[id] = true
-		fmt.Fprintln(e.stderr, modelPassedLine(c.model, gateway.ProbeRoute(c.family, wire)))
-	}
-	for _, c := range checks {
-		if c.model != "" {
-			continue
-		}
-		if _, done := listed[c.key]; !done {
-			models, check, err := fetchModels(baseURL, c.key, 30*time.Second)
-			listed[c.key] = err == nil
-			switch {
-			case err == nil:
-				catalogs[c.key] = models
-			case check.Rejected():
-				return refusedError(check)
-			case check.Status == 0:
-				warnOffline(c.key, check)
-			default:
-				fmt.Fprintln(e.stderr, ui("Could not list models: ", "无法获取模型列表：")+localHint(check))
+		seen[check.key] = true
+		fmt.Fprintln(e.stderr, checkingTokenLine(baseURL))
+		_, result, err := fetchModels(baseURL, check.key, 30*time.Second)
+		if err != nil {
+			if result.Rejected() {
+				return refusedError(result)
 			}
-		}
-		if offline[c.key] {
-			continue
-		}
-		id := c.key + "\x00" + c.family
-		if !listed[c.key] || probed[id] || len(gateway.FamilyIDs(catalogs[c.key], c.family)) == 0 {
-			continue
-		}
-		probed[id] = true
-		probe := probeFamily(baseURL, c.key, c.family, wire, catalogs[c.key])
-		switch {
-		case probe.check.OK:
-		case probe.check.Rejected():
-			return refusedError(probe.check)
-		case probe.check.Status == 0:
-			warnOffline(c.key, probe.check)
-		default:
-			fmt.Fprintln(e.stderr, ui(
-				fmt.Sprintf("No %s model answered a test request: %s The config is written anyway.", c.family, closed(localHint(probe.check))),
-				fmt.Sprintf("没有 %s 模型通过测试请求：%s配置仍会写入。", c.family, closed(localHint(probe.check))),
-			))
+			if result.Status == 0 {
+				fmt.Fprintln(e.stderr, ui("Could not reach the gateway, so the token was not checked: ", "无法连接网关，没有确认令牌：")+localHint(result))
+				fmt.Fprintln(e.stderr, ui("The config is written anyway. Run deeprouter test once the gateway is reachable.", "配置仍会写入。网关可以访问后请运行 deeprouter test。"))
+			} else {
+				fmt.Fprintln(e.stderr, ui("Could not list models: ", "无法获取模型列表：")+localHint(result))
+			}
 		}
 	}
 	return nil
-}
-
-// modelCheckError is nil when the model probe passed. Otherwise it says
-// why, and that nothing was written.
-func modelCheckError(model string, check gateway.Check) error {
-	switch {
-	case check.OK:
-		return nil
-	case check.Rejected():
-		return refusedError(check)
-	}
-	return fmt.Errorf("%s", modelFailureLine(model, check)+ui(" Nothing was written.", "没有写入配置。"))
 }
 
 func refusedError(check gateway.Check) error {
 	return fmt.Errorf("%s", closed(rejectionLine(check))+ui(" Nothing was written.", "没有写入配置。"))
 }
 
-// pickNewestGrok chooses the newest Grok Build model that answered a test
-// request. Nothing is written when the list cannot be loaded or no model
-// answered. The caller stores the returned id.
-func (e env) pickNewestGrok(baseURL, key, wire string) (string, error) {
+func (e env) pickNewestGrok(baseURL, key string) (string, error) {
 	fmt.Fprintln(e.stderr, checkingTokenLine(baseURL))
 	models, check, err := fetchModels(baseURL, key, 30*time.Second)
 	if err != nil {
@@ -938,34 +862,15 @@ func (e env) pickNewestGrok(baseURL, key, wire string) (string, error) {
 			))
 		}
 	}
-	if len(gateway.FamilyIDs(models, "grok")) == 0 {
+	ids := gateway.CatalogIDs(models, "grok")
+	if len(ids) == 0 {
 		return "", fmt.Errorf("%s", ui(
 			"The gateway listed no Grok Build model. Nothing was written.",
 			"网关没有列出 Grok Build 模型。没有写入配置。",
 		))
 	}
-	probe := probeFamily(baseURL, key, "grok", wire, models)
-	if probe.check.Rejected() {
-		return "", refusedError(probe.check)
-	}
-	if len(probe.passed) == 0 {
-		hint := ""
-		if !probe.check.OK {
-			hint = closed(localHint(probe.check))
-			if hint != "" {
-				hint += " "
-			}
-		}
-		return "", fmt.Errorf("%s", ui(
-			"No Grok Build model answered a test request. Timed-out and failed models were skipped. "+hint+"Nothing was written.",
-			"没有 Grok Build 模型通过测试请求。超时和失败的模型已跳过。"+hint+"没有写入配置。",
-		))
-	}
-	id := probe.passed[0]
-	fmt.Fprintln(e.stderr, ui(
-		fmt.Sprintf("Grok Build will use %s, the newest model that answered.", id),
-		fmt.Sprintf("Grok Build 将使用 %s，这是检测通过的最新模型。", id),
-	))
+	id := ids[0]
+	fmt.Fprintln(e.stderr, ui("Grok Build will use "+id+".", "Grok Build 将使用 "+id+"。"))
 	return id, nil
 }
 
@@ -985,11 +890,21 @@ func fetchModels(baseURL, key string, timeout time.Duration) ([]gateway.Model, g
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	return gateway.ListCatalog(ctx, gateway.ProbeOptions{
+	models, check, err := gateway.ListCatalog(ctx, gateway.ProbeOptions{
 		Endpoints: ep,
 		APIKey:    key,
 		Timeout:   timeout,
 	})
+	if err == nil && len(models) == 0 {
+		check.OK = false
+		check.Hint = emptyCatalogLine()
+		err = errors.New(check.Hint)
+	}
+	return models, check, err
+}
+
+func emptyCatalogLine() string {
+	return ui("No models were listed. Check the model permissions for this token.", "模型列表为空，请检查这个令牌是否有模型访问权限。")
 }
 
 func probeTarget(t target, timeout time.Duration) (gateway.Endpoints, gateway.Report, error) {
@@ -1746,8 +1661,6 @@ func cmdProfileAdd(args []string, stdout, stderr io.Writer, stdin io.Reader) (in
 		e.state.Upsert(prof)
 		return e.applyProfile(prof, true, modelClears{clearClaude: clearClaude, clearCodex: clearCodex})
 	}
-	// Without --use nothing reaches a client yet, but a model passed here is
-	// still tested before the profile keeps it.
 	var checks []setupCheck
 	if set["claude-model"] && !clearClaude && claude != "" {
 		checks = append(checks, setupCheck{family: "claude", key: prof.KeyFor(string(apps.ClaudeCode)), model: claude})
@@ -1761,7 +1674,7 @@ func cmdProfileAdd(args []string, stdout, stderr io.Writer, stdin io.Reader) (in
 	}
 	checks = append(checks, writeChecks(prof, newClients)...)
 	if len(checks) > 0 {
-		if err := e.verifySetup(providerID, baseURL, wireAPI, checks, false); err != nil {
+		if err := e.verifySetup(providerID, baseURL, checks, false, ""); err != nil {
 			return 1, err
 		}
 	}
@@ -1946,7 +1859,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	e.layout.Shell = shell
 	guard := e.guardInterrupts()
 	defer guard.stop()
-	if err := e.verifySetup(prof.Provider, prof.BaseURL, prof.WireAPI, writeChecks(prof, req), false); err != nil {
+	if err := e.verifySetup(prof.Provider, prof.BaseURL, writeChecks(prof, req), false, ""); err != nil {
 		return 1, err
 	}
 	if req.TouchOpenCode || req.TouchPi {
@@ -2827,10 +2740,9 @@ Write one gateway profile. With no --apps flag this writes the provider's
 default program: Codex / ChatGPT, except Anthropic/Claude (Claude Code and
 Claude Desktop) and Google Gemini (Antigravity CLI). --claude-only writes Claude
 Code and Claude Desktop. Running setup again updates the same files in place.
-A rejected token or a model that does not answer a test request exits without
-writing. A program without a model flag gets no model field, so the client
-keeps its own default. Checking the token may send a request to a working
-model id, and that id is not saved. Official presets (openai, anthropic,
+Setup checks the token by fetching the model list. A rejected token exits
+without writing. Model IDs are checked for format only. Most programs use
+their own defaults when a model is omitted. Official presets (openai, anthropic,
 gemini, xai) check the token with one request and do not fetch a model list
 to choose from. A refused token writes nothing, including HTTP 401, 403, and
 a provider response that says the key is invalid (Gemini and xAI often use
@@ -2872,7 +2784,7 @@ Flags:
                          "default" removes the model and uses the app default.
   --codex-model ID       model for Codex / ChatGPT. "default" removes it.
   --grok-model ID        model id for Grok Build. On a gateway, omit this
-                         flag to write the newest model that answers.
+                         flag to write the newest listed model.
                          "default" is not accepted. Official presets still
                          omit the model when this flag is left out.
   --antigravity-model ID Model id added to customModels in Antigravity CLI
@@ -2989,9 +2901,8 @@ Flags:
 const switchHelp = `Usage: deeprouter switch [flags]
 
 Activate a profile or change a model or protocol. Tool config files are updated
-to match. The token and every model id about to be written are checked
-first, the same way setup checks them. A rejected token or a model that does
-not answer exits without writing.
+to match. As in setup, a rejected token exits without writing. Model IDs
+are checked for format only.
 
 Flags:
   --profile NAME

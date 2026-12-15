@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,9 +122,9 @@ type programDraft struct {
 }
 
 // setupPrograms is the program setup after the program list: platform,
-// gateway, tokens, models, then the write and the check.
+// gateway, tokens, models, then the write.
 func setupPrograms(e env, in *bufio.Reader, guard *interruptGuard, selected []apps.ID, draft *programDraft) (int, error) {
-	stdout, stderr := e.stdout, e.stderr
+	stderr := e.stderr
 	zh := promptLocaleZH()
 	fmt.Fprintln(stderr)
 platformStep:
@@ -166,7 +165,6 @@ gatewayStep:
 			custom:   custom,
 			wire:     codexWireFor(providerID),
 			catalogs: map[string][]gateway.Model{},
-			probes:   map[string]familyProbe{},
 			baseURL:  base,
 			answers:  map[apps.ID]choice{},
 		}
@@ -183,14 +181,12 @@ gatewayStep:
 		answer := s.answers[id]
 		protocol := answer.protocol
 		key := answer.key
-		var probe familyProbe
 		protocolMenu := (id == apps.OpenCode || id == apps.Pi) && len(clientconfig.Protocols(s.provider)) > 1
 		if returning {
 			returning = false
 			if provider.IsOfficial(s.provider) && protocol == "" {
 				goto keyStep
 			}
-			probe = s.probes[key+"\x00"+info.ModelKind]
 			goto modelStep
 		}
 	protocolStep:
@@ -218,7 +214,7 @@ gatewayStep:
 			if existing == "" && index > 0 {
 				reuse = choices[index-1].key
 			}
-			key, probe, err = s.askKey(info, existing, reuse)
+			key, err = s.askKey(info, existing, reuse)
 			if err != nil {
 				if errors.Is(err, errBack) {
 					if protocolMenu {
@@ -276,7 +272,7 @@ gatewayStep:
 				if info.ID == apps.Codex {
 					kept = displayedCodexModel(e, "")
 				}
-				model, clear, err = pickModel(in, stderr, info.Title, info.ModelKind, s.catalogs[key], zh, s.baseURL, key, s.wire, probe, kept, current...)
+				model, clear, err = e.pickModel(in, info.Title, info.ModelKind, s.catalogs[key], zh, kept, current...)
 				if errors.Is(err, errBack) {
 					goto keyStep
 				}
@@ -323,34 +319,6 @@ gatewayStep:
 	}
 	printSetup(e, prof, report, req.TouchClaude, req.TouchCodex, req.TouchShell || req.TouchAntigravity, false)
 
-	if !provider.IsOfficial(providerID) && (req.TouchCodex || req.TouchClaude || req.TouchDesktop || req.TouchGrok || req.TouchAntigravity) {
-		fmt.Fprintln(stdout)
-		ep, probeReport, err := probeTarget(s.probeTargetFor(prof, req), 30*time.Second)
-		if err != nil {
-			guard.rollback()
-			fmt.Fprintln(stderr, rolledBackLine())
-			return 1, err
-		}
-		printReport(stdout, target{
-			name:  prof.Name,
-			label: prof.Label,
-			key:   prof.APIKey,
-		}, ep, probeReport, false)
-		if !probeReport.OK {
-			probeReport, err = s.recover(guard, snap, &prof, &req, probeReport)
-			if err != nil || !probeReport.OK {
-				guard.rollback()
-				fmt.Fprintln(stderr, rolledBackLine())
-				switch {
-				case errors.Is(err, io.EOF):
-					return 2, nil
-				case errors.Is(err, errInterrupted):
-					return 130, nil
-				}
-				return 1, err
-			}
-		}
-	}
 	guard.settle()
 	var keyErr error
 	if req.TouchCodex {
@@ -365,22 +333,18 @@ gatewayStep:
 	return 0, nil
 }
 
-// session holds one wizard run's gateway, and the model lists and probe
-// results already fetched for each token, so a token is checked once.
 type session struct {
-	e                   env
-	in                  *bufio.Reader
-	zh                  bool
-	provider            string
-	custom              bool
-	baseURL             string
-	wire                string
-	catalogs            map[string][]gateway.Model
-	clientCatalogFailed map[string]bool
-	probes              map[string]familyProbe
-	officialOK          map[string]bool
-	answers             map[apps.ID]choice
-	priorWrite          bool
+	e          env
+	in         *bufio.Reader
+	zh         bool
+	provider   string
+	custom     bool
+	baseURL    string
+	wire       string
+	catalogs   map[string][]gateway.Model
+	officialOK map[string]bool
+	answers    map[apps.ID]choice
+	priorWrite bool
 }
 
 type choice struct {
@@ -391,28 +355,15 @@ type choice struct {
 	protocol string
 }
 
-// familyProbe is the result of probing one model family with one token.
-// check decided the probe: a success, a 401 or 403, or the last failure.
-// passed lists the ids that answered, in candidate order.
-type familyProbe struct {
-	ran        bool
-	check      gateway.Check
-	skipped    []gateway.Skip
-	passed     []string
-	unfinished []string
-}
-
 // errTokenAbandoned is end of input on the token prompt after that token
 // was already rejected. The wizard exits 1 and does not print the cancel
 // line. Ctrl-D on any earlier question, including the first token prompt,
 // still exits 2.
 var errTokenAbandoned = errors.New("token prompt ended after a rejection")
 
-// askKey asks for one program's token until the gateway accepts it: the
-// model list loads, and a tiny request does not refuse the key.
 // A refused token is not offered again as the Enter default.
 // Ctrl-D on the re-prompt after a refusal returns errTokenAbandoned.
-func (s *session) askKey(info apps.Info, existing, reuse string) (string, familyProbe, error) {
+func (s *session) askKey(info apps.Info, existing, reuse string) (string, error) {
 	stderr := s.e.stderr
 	rejected := false
 	showKey := textutil.Mask
@@ -427,12 +378,12 @@ func (s *session) askKey(info apps.Info, existing, reuse string) (string, family
 		line, err := readSecretLine(s.e.stdin, stderr, s.in, prompt, showNote, true)
 		if err != nil {
 			if rejected && errors.Is(err, io.EOF) {
-				return "", familyProbe{}, errTokenAbandoned
+				return "", errTokenAbandoned
 			}
-			return "", familyProbe{}, err
+			return "", err
 		}
 		if backCommand(line) {
-			return "", familyProbe{}, errBack
+			return "", errBack
 		}
 		var key string
 		switch {
@@ -465,21 +416,13 @@ func (s *session) askKey(info apps.Info, existing, reuse string) (string, family
 					rejected = true
 					continue
 				}
-				return "", familyProbe{}, err
+				return "", err
 			}
-			return key, familyProbe{}, nil
+			return key, nil
 		}
-		if info.ID == apps.OpenCode || info.ID == apps.Pi {
-			return key, familyProbe{}, nil
-		}
-		check, err := s.loadModels(key)
+		check, err := s.loadModels(key, info.ID == apps.OpenCode || info.ID == apps.Pi)
 		if err != nil {
-			return "", familyProbe{}, err
-		}
-		probe := familyProbe{}
-		if !check.Rejected() {
-			probe = s.probe(key, info.ModelKind)
-			check = probe.check
+			return "", err
 		}
 		if check.Rejected() {
 			fmt.Fprintln(stderr, rejectionLine(check))
@@ -493,14 +436,14 @@ func (s *session) askKey(info apps.Info, existing, reuse string) (string, family
 			rejected = true
 			continue
 		}
-		return key, probe, nil
+		return key, nil
 	}
 }
 
 // loadModels fetches the model list for key once per session. A 401 or 403
 // is returned as the check. Any other failure ends the wizard, except that
 // a custom gateway URL can be typed again before the first list loads.
-func (s *session) loadModels(key string) (gateway.Check, error) {
+func (s *session) loadModels(key string, allowManual bool) (gateway.Check, error) {
 	for {
 		if _, ok := s.catalogs[key]; ok {
 			return gateway.Check{OK: true}, nil
@@ -520,6 +463,9 @@ func (s *session) loadModels(key string) (gateway.Check, error) {
 			return check, nil
 		}
 		fmt.Fprintln(s.e.stderr, ui("Could not list models: ", "无法获取模型列表：")+localHint(check))
+		if allowManual {
+			return check, nil
+		}
 		if !s.custom || len(s.catalogs) > 0 {
 			if s.priorWrite {
 				return check, fmt.Errorf("%s", ui("could not list models from "+s.baseURL, "无法从 "+s.baseURL+" 获取模型列表"))
@@ -556,24 +502,6 @@ func (s *session) reenterGateway() (string, error) {
 		}
 		return line, nil
 	}
-}
-
-// probe checks which model of family answers for key, once per session.
-func (s *session) probe(key, family string) familyProbe {
-	id := key + "\x00" + family
-	if p, ok := s.probes[id]; ok {
-		return p
-	}
-	models := s.catalogs[key]
-	if len(gateway.FamilyIDs(models, family)) == 0 {
-		return familyProbe{}
-	}
-	fmt.Fprintln(s.e.stderr, ui("Checking which models answer...", "正在确认哪些模型有应答……"))
-	p := probeFamily(s.baseURL, key, family, s.wire, models)
-	if !p.check.Rejected() {
-		s.probes[id] = p
-	}
-	return p
 }
 
 // profile turns the answers into the profile and write request.
@@ -1074,20 +1002,6 @@ func modelChoiceLabel(zh bool, kept string) string {
 	return "Keep the existing model " + kept
 }
 
-// promptModel probes the family with key, then asks for a model.
-// The recovery menu uses it; the main flow already has a probe.
-func promptModel(in *bufio.Reader, stderr io.Writer, label, kind string, models []gateway.Model, zh bool, baseURL, key, wire string) (string, bool, error) {
-	var probe familyProbe
-	if strings.TrimSpace(baseURL) != "" && strings.TrimSpace(key) != "" && len(gateway.FamilyIDs(models, kind)) > 0 {
-		fmt.Fprintln(stderr, ui("Checking which models answer...", "正在确认哪些模型有应答……"))
-		probe = probeFamily(baseURL, key, kind, wire, models)
-		if probe.check.Rejected() {
-			fmt.Fprintln(stderr, rejectionLine(probe.check))
-		}
-	}
-	return pickModel(in, stderr, label, kind, models, zh, baseURL, key, wire, probe, "")
-}
-
 // modelMustBeConcrete is true for Grok Build. That picker has no
 // "use the client default" row. Enter selects the newest listed model,
 // and an empty list requires a typed id.
@@ -1095,83 +1009,17 @@ func modelMustBeConcrete(kind string) bool {
 	return kind == "grok" || kind == "chat"
 }
 
-// pickModel lists option 1, then only the ids that answered the probe.
-// kept is an existing Codex model line that option 1 leaves in place.
-// An empty kept means option 1 uses the client default. The recovery menu
-// passes an empty kept. Grok Build is the exception: its list starts at
-// the models themselves, and Enter selects the newest one.
-// When the probe did not run, the list is the family's chat ids so a
-// caller without a gateway can still choose.
-// A typed id that is not listed is a custom id. It is accepted whether or
-// not the list is empty, but only after it answers a test request on the
-// client's route (POST /v1/responses for Codex, POST /v1/messages for
-// Claude). A failure or timeout asks again; nothing is written before a
-// custom id passes. An id that already failed the family probe is refused
-// while other ids answered.
-func pickModel(in *bufio.Reader, stderr io.Writer, label, kind string, models []gateway.Model, zh bool, baseURL, key, wire string, probe familyProbe, kept string, current ...choice) (string, bool, error) {
-	ids := gateway.FamilyIDs(models, kind)
-	verified := map[string]bool{}
-	for _, id := range probe.passed {
-		verified[id] = true
-	}
-	failed := map[string]bool{}
-	for _, skip := range probe.skipped {
-		failed[skip.ID] = true
-		line := skipReason(skip.Check)
-		fmt.Fprintln(stderr, ui(
-			fmt.Sprintf("Skipped %s: %s", skip.ID, line),
-			fmt.Sprintf("已跳过 %s：%s", skip.ID, line),
-		))
-	}
-	pending := map[string]bool{}
-	for _, id := range probe.unfinished {
-		pending[id] = true
-		fmt.Fprintln(stderr, ui(
-			fmt.Sprintf("%s did not answer before the other probes finished. It is listed below and will be tested if you select it.", id),
-			fmt.Sprintf("%s 还没有返回。它仍列在下面，选择后会再测一次。", id),
-		))
-	}
-	var matched []string
-	if probe.ran {
-		matched = append(matched, probe.passed...)
-		matched = append(matched, probe.unfinished...)
-	} else {
-		matched = orderedModelIDs(ids, "", failed)
-	}
+func (e env) pickModel(in *bufio.Reader, label, kind string, models []gateway.Model, zh bool, kept string, current ...choice) (string, bool, error) {
+	stderr := e.stderr
+	matched := gateway.CatalogIDs(models, kind)
 	concrete := modelMustBeConcrete(kind)
 	newest := ""
 	if len(matched) > 0 {
 		newest = matched[0]
 	}
 	switch {
-	case len(ids) == 0 && concrete && zh:
-		fmt.Fprintf(stderr, "网关没有列出 %s 可用的 %s 模型。请输入模型 id（会再测一次）。\n", label, kind)
-	case len(ids) == 0 && concrete:
-		fmt.Fprintf(stderr, "No %s model id containing %q was listed. Type a model id (it will be tested).\n", label, kind)
-	case len(ids) == 0 && zh && kept != "":
-		fmt.Fprintf(stderr, "网关没有列出 %s 可用的 %s 模型。直接回车保留已有模型 %s，也可以输入模型 id。\n", label, kind, kept)
-	case len(ids) == 0 && kept != "":
-		fmt.Fprintf(stderr, "No %s model id containing %q was listed. Press Enter to keep the existing model %s, or type an id.\n", label, kind, kept)
-	case len(ids) == 0 && zh:
-		fmt.Fprintf(stderr, "网关没有列出 %s 可用的 %s 模型。直接回车不指定模型，也可以输入模型 id。\n", label, kind)
-	case len(ids) == 0:
-		fmt.Fprintf(stderr, "No %s model id containing %q was listed. Press Enter to leave the model unset, or type an id.\n", label, kind)
-	case len(matched) == 0 && concrete && zh:
-		fmt.Fprintf(stderr, "%s 的候选模型都没有通过。超时和失败的模型已跳过。请输入模型 id（会再测一次）。\n", label)
 	case len(matched) == 0 && concrete:
-		fmt.Fprintf(stderr, "No %s model answered. Timed-out and failed models were skipped. Type a model id (it will be tested).\n", label)
-	case len(matched) == 0 && zh && kept != "":
-		fmt.Fprintf(stderr, "%s 的候选模型都没有通过。超时和失败的模型已跳过。直接回车保留已有模型 %s，或手动输入模型 id（会再测一次）。\n", label, kept)
-	case len(matched) == 0 && kept != "":
-		fmt.Fprintf(stderr, "No %s model answered. Timed-out and failed models were skipped. Press Enter to keep the existing model %s, or type a model id (it will be tested).\n", label, kept)
-	case len(matched) == 0 && zh:
-		fmt.Fprintf(stderr, "%s 的候选模型都没有通过。超时和失败的模型已跳过。直接回车不指定模型，或手动输入模型 id（会再测一次）。\n", label)
-	case len(matched) == 0:
-		fmt.Fprintf(stderr, "No %s model answered. Timed-out and failed models were skipped. Press Enter to leave the model unset, or type a model id (it will be tested).\n", label)
-	case concrete && zh && probe.ran:
-		fmt.Fprintf(stderr, "%s 模型（直接回车选择检测通过的最新模型 %s）：\n", label, newest)
-	case concrete && probe.ran:
-		fmt.Fprintf(stderr, "%s model (Enter selects the newest model that answered, %s):\n", label, newest)
+		fmt.Fprintln(stderr, ui("No matching models were listed. Enter a model id.", "没有匹配的模型，请输入模型 id。"))
 	case concrete && zh:
 		fmt.Fprintf(stderr, "%s 模型（直接回车选择 %s）：\n", label, newest)
 	case concrete:
@@ -1192,20 +1040,9 @@ func pickModel(in *bufio.Reader, stderr io.Writer, label, kind string, models []
 		number = 1
 	}
 	for i, id := range matched {
-		mark := ""
-		switch {
-		case verified[id]:
-			mark = ui("  (answered a test request)", "（已通过测试）")
-		case pending[id]:
-			mark = ui("  (not finished)", "（未测完）")
-		}
-		fmt.Fprintf(stderr, "  %d) %s%s\n", i+number, id, mark)
+		fmt.Fprintf(stderr, "  %d) %s\n", i+number, id)
 	}
-	route := gateway.ProbeRoute(kind, wire)
-	fmt.Fprintln(stderr, ui(
-		fmt.Sprintf("  Or type another model id. It is tested on %s and must answer before anything is saved.", route),
-		fmt.Sprintf("  也可以输入其他模型 id。它会先在 %s 上测试，通过后才会保存。", route),
-	))
+	fmt.Fprintln(stderr, ui("  Or type another model id.", "  也可以输入其他模型 id。"))
 	ask := fmt.Sprintf("%s model [1]: ", label)
 	if zh {
 		ask = fmt.Sprintf("%s 模型 [1]: ", label)
@@ -1224,82 +1061,23 @@ func pickModel(in *bufio.Reader, stderr io.Writer, label, kind string, models []
 			}
 			fmt.Fprintln(stderr, ui("Enter keeps the current model choice: ", "回车保留当前模型选项：")+label)
 		}
-		line, err := readBackLine(in, stderr, ask)
+		line, err := e.readModelLine(in, ask)
 		if err != nil {
 			return "", false, err
 		}
 		if line == "" && len(current) > 0 {
 			return current[0].model, current[0].clear, nil
 		}
-		model, clear, err := chooseListed(line, matched, failed, concrete)
+		model, clear, err := chooseListed(line, matched, concrete)
 		if err != nil {
 			fmt.Fprintln(stderr, modelRetryMessage(err))
 			continue
 		}
-		if model == "" || verified[model] {
-			return model, clear, nil
-		}
-		custom := !containsID(matched, model)
-		if strings.TrimSpace(baseURL) == "" || strings.TrimSpace(key) == "" {
-			if custom {
-				fmt.Fprintln(stderr, modelUntestedLine(model))
-				continue
-			}
-			return model, clear, nil
-		}
-		fmt.Fprintln(stderr, ui(fmt.Sprintf("Testing %s on %s ...", model, route), fmt.Sprintf("正在 %s 上测试 %s……", route, model)))
-		check := probeOne(baseURL, key, kind, wire, model)
-		if !check.OK {
-			fmt.Fprintln(stderr, modelFailureLine(model, check))
-			fmt.Fprintln(stderr, ui(
-				"Nothing was saved. Choose another model, or type another id.",
-				"没有保存。请另选一个模型，或输入其他 id。",
-			))
-			continue
-		}
-		fmt.Fprintln(stderr, modelPassedLine(model, route))
 		return model, clear, nil
 	}
 }
 
-func containsID(ids []string, id string) bool {
-	for _, v := range ids {
-		if v == id {
-			return true
-		}
-	}
-	return false
-}
-
-// orderedModelIDs lists probe-verified ids first and drops ids that failed a probe.
-func orderedModelIDs(ids []string, verified string, failed map[string]bool) []string {
-	var out []string
-	if verified != "" && !failed[verified] {
-		out = append(out, verified)
-	}
-	for _, id := range ids {
-		if id == "" || id == verified || failed[id] {
-			continue
-		}
-		out = append(out, id)
-	}
-	return out
-}
-
-// chooseModel returns the selected id.
-// Option 1, Enter, and "default" leave the model unset so the client keeps
-// its own default. Option 2 is ids[0]. A typed id that is not listed is
-// returned as a custom id when validateModelID accepts it; the caller must
-// test it before saving. An id in failed already failed a probe, unless
-// nothing answered: then a typed id, including one that timed out, is
-// tested again.
-func chooseModel(answer string, ids []string, failed map[string]bool) (string, bool, error) {
-	return chooseListed(answer, ids, failed, false)
-}
-
-// chooseListed is chooseModel. concrete numbers the ids from 1 and makes
-// Enter select ids[0]. "default" is not a way to clear the model.
-func chooseListed(answer string, ids []string, failed map[string]bool, concrete bool) (string, bool, error) {
+func chooseListed(answer string, ids []string, concrete bool) (string, bool, error) {
 	answer = strings.TrimSpace(answer)
 	if concrete && strings.EqualFold(answer, "default") {
 		return "", false, errModelRequired
@@ -1325,21 +1103,12 @@ func chooseListed(answer string, ids []string, failed map[string]bool, concrete 
 		}
 		return ids[n-2], false, nil
 	}
-	for _, id := range ids {
-		if answer == id {
-			return answer, false, nil
-		}
-	}
-	if failed[answer] && len(ids) > 0 {
-		return "", false, errModelFailed
-	}
 	if err := validateModelID(answer); err != nil {
 		return "", false, err
 	}
 	return answer, false, nil
 }
 
-var errModelFailed = errors.New("that model did not answer a test request")
 var errModelRequired = errors.New("a model id is required")
 
 func plausibleModelID(s string) bool {
@@ -1607,249 +1376,6 @@ func printNextSteps(e env, req apply.Request) {
 	}
 }
 
-// probeFamily finds a model of family that answers a tiny request with key.
-func probeFamily(baseURL, key, family, wire string, models []gateway.Model) familyProbe {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	ep, err := gateway.ParseBase(baseURL)
-	if err != nil {
-		return familyProbe{ran: true, check: gateway.Check{Hint: err.Error()}}
-	}
-	result := gateway.VerifiedModels(ctx, gateway.ProbeOptions{
-		Endpoints: ep,
-		APIKey:    key,
-		CodexWire: wire,
-		Timeout:   gateway.VerifyProbeTimeout,
-	}, models, family, wire)
-	return familyProbe{ran: true, check: result.Check, skipped: result.Skipped, passed: result.Passed, unfinished: result.Unfinished}
-}
-
-func (s *session) familyHints() map[string]gateway.FamilyHint {
-	out := make(map[string]gateway.FamilyHint, len(s.probes))
-	for id, probe := range s.probes {
-		if !probe.ran {
-			continue
-		}
-		hint := gateway.FamilyHint{Passed: append([]string(nil), probe.passed...)}
-		for _, skip := range probe.skipped {
-			hint.Failed = append(hint.Failed, skip.ID)
-		}
-		out[id] = hint
-	}
-	return out
-}
-
-func (s *session) probeTargetFor(prof store.Profile, req apply.Request) target {
-	t := wizardProbeTarget(prof, req)
-	t.familyHints = s.familyHints()
-	return t
-}
-
-// modelProbeTimeout limits one model id test. Tests shorten it.
-var modelProbeTimeout = 20 * time.Second
-
-func probeOne(baseURL, key, family, wire, id string) gateway.Check {
-	ctx, cancel := context.WithTimeout(context.Background(), modelProbeTimeout)
-	defer cancel()
-	ep, err := gateway.ParseBase(baseURL)
-	if err != nil {
-		return gateway.Check{Hint: err.Error(), Detail: id}
-	}
-	return gateway.ProbeID(ctx, gateway.ProbeOptions{
-		Endpoints: ep,
-		APIKey:    key,
-		CodexWire: wire,
-		Timeout:   modelProbeTimeout,
-	}, family, wire, id)
-}
-
-func wizardProbeTarget(prof store.Profile, req apply.Request) target {
-	return target{
-		name:             prof.Name,
-		label:            prof.Label,
-		baseURL:          prof.BaseURL,
-		key:              prof.APIKey,
-		claudeModel:      prof.ClaudeModel,
-		codexModel:       prof.CodexModel,
-		desktopModel:     prof.DesktopModel,
-		grokModel:        prof.GrokModel,
-		antigravityModel: prof.AntigravityModel,
-		claudeKey:        prof.ClaudeKey,
-		codexKey:         prof.CodexKey,
-		desktopKey:       prof.DesktopKey,
-		grokKey:          prof.GrokKey,
-		antigravityKey:   prof.AntigravityKey,
-		codexWire:        prof.WireAPI,
-		scoped:           true,
-		probeModels:      req.TouchCodex,
-		probeChat:        req.TouchCodex,
-		probeGrok:        req.TouchGrok,
-		probeClaude:      req.TouchClaude,
-		probeDesktop:     req.TouchDesktop,
-		probeAntigravity: req.TouchAntigravity,
-	}
-}
-
-// recover runs after the connectivity test failed. The user can pick other
-// models, which are written and tested again, or roll back. An error or a
-// report that still fails means the caller rolls back.
-func (s *session) recover(guard *interruptGuard, snap writeSnapshot, prof *store.Profile, req *apply.Request, report gateway.Report) (gateway.Report, error) {
-	e := s.e
-	for round := 0; round < 4 && !report.OK; {
-		fmt.Fprintln(e.stderr, ui(
-			"The connectivity test failed. The files above were already written.",
-			"连通性测试没有通过。上面的文件已经写入。",
-		))
-		for _, check := range report.Checks {
-			if check.OK || check.Skipped {
-				continue
-			}
-			fmt.Fprintf(e.stderr, "  %s %s  %s\n", check.Method, check.Path, localHint(check))
-		}
-		fmt.Fprintln(e.stderr, ui("1) Pick another model", "1) 换一个模型"))
-		fmt.Fprintln(e.stderr, ui("2) Roll back the files just written", "2) 撤销刚才的写入"))
-		fmt.Fprintln(e.stderr, ui("0) Back to model selection", "0) 返回模型选择"))
-		var answer string
-		for {
-			line, err := readLine(s.in, e.stderr, ui("Choice [2]: ", "选择 [2]: "))
-			if err != nil {
-				return report, err
-			}
-			answer = strings.ToLower(strings.TrimSpace(line))
-			if answer == "" || answer == "0" || answer == "1" || answer == "2" || answer == "rollback" {
-				break
-			}
-			fmt.Fprintln(e.stderr, ui("Enter 0, 1, or 2.", "请输入 0、1 或 2。"))
-		}
-		if answer != "0" && answer != "1" {
-			return report, nil
-		}
-		nextProfile, nextRequest := *prof, *req
-		changed, err := s.repromptFailed(&nextProfile, &nextRequest, report, answer == "0")
-		if errors.Is(err, errBack) {
-			continue
-		}
-		if err != nil {
-			return report, err
-		}
-		*prof, *req = nextProfile, nextRequest
-		round++
-		if err := guard.write(snap, func() error {
-			_, saveErr := e.saveProfile(*prof, *req)
-			return saveErr
-		}); err != nil {
-			return report, err
-		}
-		for _, line := range changed {
-			fmt.Fprintln(e.stderr, line)
-		}
-		var ep gateway.Endpoints
-		ep, report, err = probeTarget(s.probeTargetFor(*prof, *req), 30*time.Second)
-		if err != nil {
-			return report, err
-		}
-		fmt.Fprintln(e.stdout)
-		printReport(e.stdout, target{name: prof.Name, label: prof.Label, key: prof.APIKey}, ep, report, false)
-	}
-	return report, nil
-}
-
-// repromptFailed asks again for the model of each program whose check
-// failed, and returns one line per program saying what will be written.
-func (s *session) repromptFailed(prof *store.Profile, req *apply.Request, report gateway.Report, returning bool) ([]string, error) {
-	seen := map[apps.ID]bool{}
-	var ids []apps.ID
-	add := func(id apps.ID, on bool) {
-		if on && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	for _, check := range report.Checks {
-		if check.OK || check.Skipped {
-			continue
-		}
-		switch check.Name {
-		case "chat":
-			add(apps.Codex, req.TouchCodex)
-		case "grok":
-			add(apps.Grok, req.TouchGrok)
-		case "generateContent":
-			add(apps.Antigravity, req.TouchAntigravity)
-		case "messages":
-			add(apps.ClaudeCode, req.TouchClaude)
-			add(apps.ClaudeDesktop, req.TouchDesktop)
-		default:
-			add(apps.Codex, req.TouchCodex)
-			add(apps.ClaudeCode, req.TouchClaude)
-			add(apps.ClaudeDesktop, req.TouchDesktop)
-			add(apps.Grok, req.TouchGrok)
-			add(apps.Antigravity, req.TouchAntigravity)
-		}
-	}
-	var changed []string
-	for _, id := range ids {
-		info, ok := apps.ByID(id)
-		if !ok {
-			continue
-		}
-		key := prof.KeyFor(string(id))
-		var model string
-		var clear bool
-		var err error
-		if returning {
-			probe := s.probes[key+"\x00"+info.ModelKind]
-			var current []choice
-			if answer := s.answers[id]; answer.id != "" {
-				current = []choice{answer}
-			}
-			model, clear, err = pickModel(s.in, s.e.stderr, info.Title, info.ModelKind, s.catalogs[key], s.zh, prof.BaseURL, key, prof.WireAPI, probe, "", current...)
-		} else {
-			model, clear, err = promptModel(s.in, s.e.stderr, info.Title, info.ModelKind, s.catalogs[key], s.zh, prof.BaseURL, key, prof.WireAPI)
-		}
-		if err != nil {
-			return nil, err
-		}
-		set := model != "" && !clear
-		switch id {
-		case apps.ClaudeCode:
-			prof.ClaudeModel = model
-			req.SetClaudeModel, req.ClearClaudeModel = set, clear
-		case apps.ClaudeDesktop:
-			prof.DesktopModel = model
-			req.SetDesktopModel, req.ClearDesktopModel = set, clear
-		case apps.Codex:
-			// Option 1 removes a model this run just wrote. It does not
-			// delete a line the first choice left untouched.
-			if clear && !req.SetCodexModel {
-				prof.CodexModel = ""
-				req.SetCodexModel, req.ClearCodexModel = false, false
-				break
-			}
-			prof.CodexModel = model
-			req.SetCodexModel, req.ClearCodexModel = set, clear
-		case apps.Grok:
-			prof.GrokModel = model
-			req.SetGrokModel, req.ClearGrokModel = set, clear
-		case apps.Antigravity:
-			prof.AntigravityModel = model
-			req.SetAntigravityModel, req.ClearAntigravityModel = set, clear
-		}
-		if model == "" {
-			changed = append(changed, ui(
-				fmt.Sprintf("%s: no model set; the client uses its own default.", info.Title),
-				fmt.Sprintf("%s 不指定模型，使用客户端默认。", info.Title),
-			))
-			continue
-		}
-		changed = append(changed, ui(
-			fmt.Sprintf("Saved %s model: %s", info.Title, model),
-			fmt.Sprintf("已写入 %s 模型：%s", info.Title, model),
-		))
-	}
-	return changed, nil
-}
-
 func programMenuRows(withImage bool) []apps.Info {
 	rows := writablePrograms()
 	for index, info := range rows {
@@ -1937,8 +1463,6 @@ func modelRetryMessage(err error) string {
 		return ui("Grok Build needs a specific model. Enter a listed number or id.", "Grok Build 必须选择一个具体模型。请输入列表中的编号或 id。")
 	case errors.Is(err, errModelIDInvalid):
 		return ui("That is not a valid model id (a yes/no answer, spaces, or control characters). Enter a listed number, or type a model id.", "这不是有效的模型 id（是 yes/no 之类的回答，或含空格、控制字符）。请输入列表中的编号，或输入模型 id。")
-	case errors.Is(err, errModelFailed):
-		return ui("That model did not answer a test request. Choose another one, or press Enter.", "这个模型没有通过测试请求。请另选一个，或直接回车。")
 	case outOfRange:
 		return ui(fmt.Sprintf("Model %d is out of range. Enter a listed number, a listed id, or press Enter.", n), fmt.Sprintf("模型 %d 超出范围。请输入列表中的编号或 id，或直接回车。", n))
 	default:

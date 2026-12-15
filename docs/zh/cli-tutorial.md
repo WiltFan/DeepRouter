@@ -82,9 +82,9 @@ $env:DEEPROUTER_API_KEY = 'sk-your-key'
 
 接着为每个程序问令牌。什么都不输入就回车时，打印 `令牌不能为空，请重新输入。` 再问一次。网关拒绝令牌（401、403，或返回内容说明密钥无效的 HTTP 400）时，打印网关给的原因，然后重新问。这次重新输入时按 Ctrl-D，退出码是 1，打印 `令牌被拒绝。没有写入配置。`。
 
-模型列表的第 1 项，在 Codex / ChatGPT 已经有模型时是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`，回车就选它。Claude Code、Claude Desktop 和 Antigravity CLI 的第 1 项仍是不指定模型。前两者会删掉以前写过的模型行；Antigravity CLI 不写模型条目，也不删它设置里已有的自定义模型。Grok Build 没有这一项：列表从检测通过的模型开始，第 1 项是最新的那个，直接回车就选它，必须写入一个具体模型。其余每一项都是同时探测后有应答的模型，并标着 `（已通过测试）`。没有应答的会打印原因，例如 `已跳过 gpt-5.5：503 没有可用渠道。……`，不出现在列表里。一个都没有应答时，其它程序的列表只剩第 1 项，可以手动输入模型 id。Grok Build 这时没有编号项，必须输入模型 id，直接回车不会跳过。输入 `n` 这类既不是编号也不是模型 id 的内容会再问一次。
+模型列表的第 1 项，在 Codex / ChatGPT 已经有模型时是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`，回车就选它。Claude Code、Claude Desktop 和 Antigravity CLI 的第 1 项仍是不指定模型。前两者会删掉以前写过的模型行；Antigravity CLI 不写模型条目，也不删它设置里已有的自定义模型。Grok Build 没有这一项：直接回车选择列表中最新的 Grok 模型。向导拉取模型列表后即可选择，也可以手动输入模型 id。手动输入只检查格式。以 `sk-` 开头（不区分大小写）或超过 64 个字符的输入会被拦截，可重输或输入 `0` 返回。
 
-写入前会列出将要修改的文件，并说明修改前会留下备份，撤销请运行 `deeprouter restore`。然后直接写入，不再询问 `继续写入？[Y/n]`。`deeprouter setup` 同样不询问。按 Ctrl-D 在写入之前取消，退出码是 2。令牌已经被拒绝之后再按 Ctrl-D，退出码是 1。网关的连通性测试没通过时，可以选 `1) 换一个模型`，或 `2) 撤销刚才的写入`（默认）。官方直连会先确认令牌，不做这步模型列表探测。令牌被拒绝（401、403，或密钥无效的 HTTP 400）会重新询问令牌。连不上（没有响应或超时）时说明需要能访问官方接口的网络（从中国大陆通常是海外网络），并询问 `不检查令牌，继续写入配置？[y/N]`。回答否时提示检查网络或代理后重新运行，不提 `--skip-verify`。服务器有响应时不是网络问题，不会提示需要海外网络。
+写入前会列出将要修改的文件，并说明修改前会留下备份，撤销请运行 `deeprouter restore`。然后直接写入，不再询问 `继续写入？[Y/n]`。`deeprouter setup` 同样不询问。按 Ctrl-D 在写入之前取消，退出码是 2。令牌已经被拒绝之后再按 Ctrl-D，退出码是 1。如需检查连通性，另行运行 `deeprouter test`。官方直连会先确认令牌。令牌被拒绝（401、403，或密钥无效的 HTTP 400）会重新询问令牌。连不上（没有响应或超时）时说明需要能访问官方接口的网络（从中国大陆通常是海外网络），并询问 `不检查令牌，继续写入配置？[y/N]`。回答否时提示检查网络或代理后重新运行，不提 `--skip-verify`。服务器有响应时不是网络问题，不会提示需要海外网络。
 
 非交互用 `setup`。不带 `--apps` 时写该平台的默认程序，和向导直接回车一样。`--apps` 只写列出的程序。网关在写入之前会先确认令牌，拒绝时打印原因和 `没有写入配置。`，退出码是 1。官方预设会确认令牌，不提供模型列表。非交互连不上时需要 `--skip-verify`。令牌被拒绝仍然失败，包括 Gemini 和 xAI 的 HTTP 400。服务器有响应时不是网络问题。
 
@@ -105,7 +105,7 @@ deeprouter setup --provider xai --apps codex,grok
 
 LinkMesh 是 sub2api。不带 key 探测时，`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages` 和 `POST /v1beta/models/{model}:generateContent` 都是 401（路由存在）。`POST /v1/models/{model}:generateContent` 是 404，Gemini 不用这条路径。因此 Codex 的 `wire_api` 是 `responses`，`base_url` 是 `https://www.linkmesh.org/v1`；Claude Code 的 `ANTHROPIC_BASE_URL` 是 `https://www.linkmesh.org`（不带 `/v1`）。这五个程序都会写入。路由不存在的程序会被跳过并打印原因。
 
-模型 id 以 `deeprouter models` 的结果为准；下面的 id 只是示例。省略模型标志或传 `default` 时，setup 不写模型，但 Grok Build 除外：没传 `--grok-model` 时自动写入检测通过的最新模型；一个都没通过就以退出码 1 结束，说明原因，不写配置。`--grok-model default` 不会接受。Codex / ChatGPT 会保留已有的根表 `model` 行；其它程序会删掉以前写过的模型行。连通性检查仍会用同家族里能应答的对话模型发测试请求，但不保存这个 id。Grok Build 会保存自动选中的那个 id。传了具体模型 id 时，setup 先测试这个模型；没有应答就以退出码 1 结束，不写任何文件。只有明确指定的模型 id 会替换 Codex 的 `model` 行。
+模型 id 以 `deeprouter models` 的结果为准；下面的 id 只是示例。省略模型标志或传 `default` 时，setup 不写模型，但 Grok Build 除外：没传 `--grok-model` 时自动写入列表中最新的 Grok 模型，未列出时退出码为 1，不写配置。`--grok-model default` 不会接受。Codex / ChatGPT 会保留已有的根表 `model` 行；其它程序会删掉以前写过的模型行。`setup` 通过拉取模型列表检查令牌，手动指定模型时只校验格式。只有明确指定的模型 id 会替换 Codex 的 `model` 行。
 
 ### Claude Code
 
