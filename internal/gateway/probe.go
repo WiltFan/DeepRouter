@@ -925,6 +925,7 @@ func newClient(timeout time.Duration) *http.Client {
 		transport = &http.Transport{}
 	}
 	transport.TLSHandshakeTimeout = handshake
+	transport.DialContext = withDoHFallback(transport.DialContext)
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: transport,
@@ -1149,7 +1150,7 @@ func networkHint(err error) string {
 	case strings.Contains(low, "connection refused"):
 		return "The connection was refused. Check the host, port, and that the gateway is running."
 	case strings.Contains(low, "no such host"):
-		return "DNS lookup failed. Check the host in the base URL."
+		return "DNS lookup failed. Check the host in the base URL. If a proxy/VPN is on, try turning it off or use deeprouter.top instead."
 	default:
 		return "Could not reach the gateway. Check the base URL and your network."
 	}
