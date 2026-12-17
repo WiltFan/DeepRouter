@@ -265,7 +265,7 @@ func TestImageCatalogRoutingAndPickers(t *testing.T) {
 }
 
 // TestImageModelInputOrder: address, token, then GET /v1/models with no
-// question, then the model menu. Program setup before it (1,8) asks to
+// question, then the model menu. Program setup before it (1,9) asks to
 // install a missing codex with npm only when codex is not on PATH, as on
 // CI; both cases are run so the answers do not depend on this machine.
 func TestImageModelInputOrder(t *testing.T) {
@@ -290,7 +290,7 @@ func TestImageModelInputOrder(t *testing.T) {
 					if cli.codex {
 						npm = ""
 					}
-					answers = "1,8\n" + platformChoice("1", provider.CustomID) + "\n" + srv.URL + "\n" + testgate.GoodKey + "\n\n" +
+					answers = "1,9\n" + platformChoice("1", provider.CustomID) + "\n" + srv.URL + "\n" + testgate.GoodKey + "\n\n" +
 						npm + "1\n" + imgKeyA + "\n\n" + "\n"
 				}
 				stdout, stderr, code := runMenuCLIs(t, home, cli.stub, answers)

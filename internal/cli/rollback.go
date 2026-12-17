@@ -65,6 +65,12 @@ func (e env) writePaths(prof store.Profile, req apply.Request) []string {
 	if req.TouchGrok {
 		add(e.layout.GrokPath)
 	}
+	if req.TouchWorkBuddy {
+		add(e.layout.WorkBuddyPath)
+		if _, err := os.Stat(e.layout.CodeBuddyPath); err == nil {
+			add(e.layout.CodeBuddyPath)
+		}
+	}
 	if req.TouchAntigravity {
 		add(e.layout.AntigravityPath)
 	}

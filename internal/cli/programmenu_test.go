@@ -29,8 +29,8 @@ func TestProgramMenuLayout(t *testing.T) {
 				t.Fatal("Windows note fixtures differ from the program menu notes")
 			}
 			targets := skillTargetRows()
-			if programs[4].Title != "OpenCode CLI / Desktop" || programs[7].Title != locale.image || targets[0].Title != "Codex" {
-				t.Fatal("expected OpenCode, Image Skill, and Codex rows")
+			if programs[4].Title != "OpenCode CLI / Desktop" || programs[7].ID != apps.WorkBuddy || programs[8].Title != locale.image || targets[0].Title != "Codex" {
+				t.Fatal("expected OpenCode, WorkBuddy, Image Skill, and Codex rows")
 			}
 			var lastSkillMenu string
 			for _, width := range []int{80, 100, 120, 40} {
@@ -72,6 +72,7 @@ func windowsProgramMenuRows(programs []apps.Info, lang string) []apps.Info {
 		apps.OpenCode:      `Local shared config: %USERPROFILE%\.config\opencode\opencode.json(c)`,
 		apps.Pi:            `%USERPROFILE%\.pi\agent\`,
 		apps.Grok:          `%USERPROFILE%\.grok\config.toml`,
+		apps.WorkBuddy:     `%USERPROFILE%\.workbuddy\models.json`,
 	}
 	if lang == "zh" {
 		notes[apps.Codex] = `Codex CLI 和 ChatGPT 桌面版共用 %USERPROFILE%\.codex\config.toml`

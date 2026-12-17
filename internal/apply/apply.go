@@ -19,6 +19,7 @@ import (
 	"github.com/zfg5118/deeprouter/internal/provider"
 	"github.com/zfg5118/deeprouter/internal/shellrc"
 	"github.com/zfg5118/deeprouter/internal/userenv"
+	"github.com/zfg5118/deeprouter/internal/workbuddy"
 )
 
 // Request describes one setup or switch.
@@ -33,8 +34,10 @@ type Request struct {
 	// UserEnvRecord is the file that remembers previous user-environment values.
 	UserEnvRecord string
 	// DesktopDir is Claude Desktop's local configLibrary. Empty skips it.
-	DesktopDir string
-	GrokPath   string
+	DesktopDir    string
+	GrokPath      string
+	WorkBuddyPath string
+	CodeBuddyPath string
 	// AntigravityPath is Antigravity CLI's user settings.json.
 	AntigravityPath  string
 	OpenCodePath     string
@@ -59,6 +62,7 @@ type Request struct {
 	// DesktopModel overrides ClaudeModel for Claude Desktop when set.
 	DesktopModel     string
 	GrokModel        string
+	WorkBuddyModel   string
 	AntigravityModel string
 	WireAPI          string
 
@@ -67,12 +71,14 @@ type Request struct {
 	DesktopKey     string
 	CodexKey       string
 	GrokKey        string
+	WorkBuddyKey   string
 	AntigravityKey string
 
 	TouchClaude      bool
 	TouchDesktop     bool
 	TouchCodex       bool
 	TouchGrok        bool
+	TouchWorkBuddy   bool
 	TouchAntigravity bool
 	TouchShell       bool
 	// AppsExplicit means TouchDesktop is independent of TouchClaude.
@@ -105,7 +111,8 @@ type Report struct {
 	// DesktopProfile is the Claude Desktop configuration that holds the gateway.
 	DesktopProfile string
 	// GrokPath is the Grok Build config that holds the gateway.
-	GrokPath string
+	GrokPath      string
+	WorkBuddyPath string
 	// AntigravityPath is the Antigravity CLI settings file that selects the Gemini provider.
 	AntigravityPath string
 	OpenCodePath    string
@@ -321,6 +328,37 @@ func Apply(req Request) (Report, error) {
 		report.GrokPath = req.GrokPath
 		plans = append(plans, planned{path: req.GrokPath, mode: 0o600, keep: false, next: []byte(next), touch: true})
 	}
+	if req.TouchWorkBuddy {
+		if req.WorkBuddyPath == "" {
+			return Report{}, fmt.Errorf("WorkBuddy models path is empty")
+		}
+		endpoint, err := workbuddy.Endpoint(req.BaseURL)
+		if err != nil {
+			return Report{}, err
+		}
+		model := workbuddy.Model{ID: req.WorkBuddyModel, Name: label + " · " + req.WorkBuddyModel, Vendor: "Custom", URL: endpoint, APIKey: req.workbuddyKey(), SupportsToolCall: true, SupportsImages: false, SupportsReasoning: workbuddy.SupportsReasoning(req.WorkBuddyModel)}
+		for _, file := range []string{req.WorkBuddyPath, req.CodeBuddyPath} {
+			if file == "" {
+				continue
+			}
+			if file == req.CodeBuddyPath && !fileExists(file) {
+				continue
+			}
+			cur, err := readOptional(file)
+			if err != nil {
+				return Report{}, err
+			}
+			if len(cur) == 0 {
+				cur = []byte("[]")
+			}
+			next, err := workbuddy.Merge(cur, model)
+			if err != nil {
+				return Report{}, err
+			}
+			report.WorkBuddyPath = req.WorkBuddyPath
+			plans = append(plans, planned{path: file, mode: 0o600, keep: false, next: next, touch: true, private: true})
+		}
+	}
 
 	if req.TouchAntigravity {
 		if req.AntigravityPath == "" {
@@ -405,6 +443,19 @@ func Apply(req Request) (Report, error) {
 		return false, nil
 	}
 	var changing []string
+	workBuddyOriginals := map[string]fileSnapshot{}
+	if req.TouchWorkBuddy {
+		for _, path := range []string{req.WorkBuddyPath, req.CodeBuddyPath} {
+			if path == "" {
+				continue
+			}
+			state, err := snapshot(path)
+			if err != nil {
+				return Report{}, err
+			}
+			workBuddyOriginals[path] = state
+		}
+	}
 	for _, p := range plans {
 		change, err := needsWrite(p)
 		if err != nil {
@@ -433,6 +484,17 @@ func Apply(req Request) (Report, error) {
 			continue
 		}
 		if err := atomicfile.Write(p.path, p.next, p.mode, p.keep); err != nil {
+			if _, ok := workBuddyOriginals[p.path]; ok {
+				var rollbackErr error
+				for path, state := range workBuddyOriginals {
+					if restoreErr := restoreSnapshot(path, state); restoreErr != nil && rollbackErr == nil {
+						rollbackErr = restoreErr
+					}
+				}
+				if rollbackErr != nil {
+					return Report{}, fmt.Errorf("write %s: %v; WorkBuddy rollback failed: %w", p.path, err, rollbackErr)
+				}
+			}
 			return Report{}, err
 		}
 		report.Changed = append(report.Changed, p.path)
@@ -450,6 +512,41 @@ func Apply(req Request) (Report, error) {
 		}
 	}
 	return report, nil
+}
+
+type fileSnapshot struct {
+	data   []byte
+	mode   os.FileMode
+	exists bool
+}
+
+func snapshot(path string) (fileSnapshot, error) {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return fileSnapshot{}, nil
+	}
+	if err != nil {
+		return fileSnapshot{}, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileSnapshot{}, err
+	}
+	return fileSnapshot{data: data, mode: info.Mode().Perm(), exists: true}, nil
+}
+
+func restoreSnapshot(path string, state fileSnapshot) error {
+	if !state.exists {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	mode := state.mode
+	if mode == 0 {
+		mode = 0o600
+	}
+	return atomicfile.Write(path, state.data, mode, false)
 }
 
 func fileExists(path string) bool {
@@ -532,6 +629,7 @@ func (req Request) claudeKey() string      { return firstKey(req.ClaudeKey, req.
 func (req Request) desktopKey() string     { return firstKey(req.DesktopKey, req.APIKey) }
 func (req Request) codexKey() string       { return firstKey(req.CodexKey, req.APIKey) }
 func (req Request) grokKey() string        { return firstKey(req.GrokKey, req.APIKey) }
+func (req Request) workbuddyKey() string   { return firstKey(req.WorkBuddyKey, req.APIKey) }
 func (req Request) antigravityKey() string { return firstKey(req.AntigravityKey, req.APIKey) }
 
 func firstKey(specific, fallback string) string {

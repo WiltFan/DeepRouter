@@ -265,6 +265,14 @@ gatewayStep:
 					return e.cancelled(err, guard.priorWrite)
 				}
 				clear = false
+			} else if info.ID == apps.WorkBuddy {
+				model, clear, err = e.pickModel(in, info.Title, "chat", workbuddyModels(s.catalogs[key]), zh, "", current...)
+				if errors.Is(err, errBack) {
+					goto keyStep
+				}
+				if err != nil {
+					return e.cancelled(err, guard.priorWrite)
+				}
 			} else if provider.IsOfficial(s.provider) {
 				fmt.Fprintln(stderr, officialModelLine(e, info))
 			} else {
@@ -565,6 +573,14 @@ func (s *session) profile(choices []choice) (store.Profile, apply.Request) {
 			req.GrokKey = c.key
 			if c.key != prof.APIKey {
 				prof.GrokKey = c.key
+			}
+		case apps.WorkBuddy:
+			req.TouchWorkBuddy = true
+			req.WorkBuddyModel = c.model
+			req.WorkBuddyKey = c.key
+			prof.WorkBuddyModel = c.model
+			if c.key != prof.APIKey {
+				prof.WorkBuddyKey = c.key
 			}
 		case apps.Antigravity:
 			req.TouchAntigravity = true
@@ -1009,6 +1025,16 @@ func modelMustBeConcrete(kind string) bool {
 	return kind == "grok" || kind == "chat"
 }
 
+func workbuddyModels(models []gateway.Model) []gateway.Model {
+	filtered := make([]gateway.Model, 0, len(models))
+	for _, model := range models {
+		if !strings.Contains(strings.ToLower(model.ID), "image") {
+			filtered = append(filtered, model)
+		}
+	}
+	return filtered
+}
+
 func (e env) pickModel(in *bufio.Reader, label, kind string, models []gateway.Model, zh bool, kept string, current ...choice) (string, bool, error) {
 	stderr := e.stderr
 	matched := gateway.CatalogIDs(models, kind)
@@ -1373,6 +1399,9 @@ func printNextSteps(e env, req apply.Request) {
 	}
 	if req.TouchGrok {
 		fmt.Fprintln(e.stdout, ui("Start a new Grok Build session so it reads config.toml.", "新开一个 Grok Build 会话，以便读取 config.toml。"))
+	}
+	if req.TouchWorkBuddy {
+		fmt.Fprintln(e.stdout, ui("Restart WorkBuddy, then select the new model manually in the Custom group. Saving the model does not switch the current selection.", "重启 WorkBuddy，然后在 Custom 分组中手动选择新模型。保存配置不会自动切换当前模型。"))
 	}
 }
 

@@ -21,8 +21,8 @@ import (
 // SHA-256 of the embedded Skill v1.0.12 files. A changed embed must change
 // these on purpose.
 var wantSHA = map[string]string{
-	"SKILL.md":                     "9ed13ea8ea65d83bd0985e3acc84d685bce05d68c5dbb4c867a87e25a5747732",
-	"使用说明.md":                      "1e67e552492431e5c6dd01fb06b0d38b9774987202f25b3b50c685b50aa78a4e",
+	"SKILL.md":                     "03f33431dbf317188a7232d5815155dd9b06ea4c71680428d413a66d9afe4fa6",
+	"使用说明.md":                      "4ddf70349b59c34e0e0b1c35d2e225b828151d406c97ae2ac19bdb1095b426c0",
 	"references/official-links.md": "1e9778ec8968d7762dd7bbbc49539b179656f9b8c1562a42cabc7c2f8f7e38b0",
 	"scripts/deeprouter_image.py":  "b45f3722be7977eada44563d7a0a494e076ab50bdecfbf94caf7237d1f23b89a",
 }

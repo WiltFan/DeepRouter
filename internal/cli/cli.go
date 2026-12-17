@@ -136,7 +136,7 @@ With no arguments, in a terminal, deeprouter starts the interactive
 setup. It asks which programs to configure, then which platform those
 programs can use. The program list is 1) Codex / ChatGPT, 2) Claude
 Code, 3) Claude Desktop, 4) Antigravity CLI, 5) OpenCode, 6) Pi Coding CLI,
-7) Grok Build, and optional 8) Image Skill. Enter on the program list selects Codex / ChatGPT only. Commas, spaces, full-width commas,
+7) Grok Build, 8) WorkBuddy, and optional 9) Image Skill. Enter on the program list selects Codex / ChatGPT only. Commas, spaces, full-width commas,
 and ideographic commas all separate choices, as in 1,2. The platform
 list always includes DeepRouter, WolfAI, and LinkMesh. An official API
 appears only when every selected program can use it, and a custom base
@@ -158,8 +158,8 @@ When stdin is not a terminal, deeprouter prints how to run it in a
 terminal and does not read the pipe as answers. Non-interactive setup
 is: deeprouter setup.
 
-Image Skill (8) is optional and has its own settings. Chosen alone, it
-skips program setup; chosen with programs (as in 1,8), it runs after
+Image Skill (9) is optional and has its own settings. Chosen alone, it
+skips program setup; chosen with programs (as in 1,9), it runs after
 their setup. It uses OpenAI-compatible Images by default (POST
 /v1/images/generations and POST /v1/images/edits). Gemini image models can
 use Gemini native (POST /v1beta/models/{model}:generateContent).
@@ -361,13 +361,14 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	codexModel := fs.String("codex-model", "", "model id for Codex")
 	desktopModel := fs.String("claude-desktop-model", "", "model id for Claude Desktop")
 	grokModel := fs.String("grok-model", "", "model id for Grok Build")
+	workBuddyModel := fs.String("workbuddy-model", "", "model id for WorkBuddy")
 	antigravityModel := fs.String("antigravity-model", "", "model id for Antigravity CLI")
 	openCodeModel := fs.String("opencode-model", "", "model id for OpenCode")
 	piModel := fs.String("pi-model", "", "model id for Pi")
 	openCodeProtocol := fs.String("opencode-protocol", "", "protocol for OpenCode")
 	piProtocol := fs.String("pi-protocol", "", "protocol for Pi")
 	wire := fs.String("codex-wire-api", "", "Codex provider protocol: responses (chat is not supported by current Codex and is refused)")
-	appsFlag := fs.String("apps", "", "programs to configure: codex,claude-code,claude-desktop,antigravity (alias agy),opencode,pi,grok")
+	appsFlag := fs.String("apps", "", "programs to configure: codex,claude-code,claude-desktop,antigravity (alias agy),opencode,pi,grok,workbuddy")
 	claudeCodeKey := fs.String("claude-code-key", "", "API key for Claude Code; defaults to --api-key")
 	desktopKey := fs.String("claude-desktop-key", "", "API key for Claude Desktop; defaults to --api-key")
 	codexKey := fs.String("codex-key", "", "API key for Codex; defaults to --api-key")
@@ -418,6 +419,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		"codex-model":          *codexModel,
 		"claude-desktop-model": *desktopModel,
 		"grok-model":           *grokModel,
+		"workbuddy-model":      *workBuddyModel,
 		"antigravity-model":    *antigravityModel,
 		"opencode-model":       *openCodeModel,
 		"pi-model":             *piModel,
@@ -495,6 +497,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	touchDesktop := false
 	touchCodex := false
 	touchGrok := false
+	touchWorkBuddy := false
 	touchAntigravity := false
 	touchShell := false
 	switch {
@@ -508,6 +511,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		touchDesktop = apps.Contains(selection, apps.ClaudeDesktop)
 		touchCodex = apps.Contains(selection, apps.Codex)
 		touchGrok = apps.Contains(selection, apps.Grok)
+		touchWorkBuddy = apps.Contains(selection, apps.WorkBuddy)
 		touchAntigravity = apps.Contains(selection, apps.Antigravity)
 	default:
 		for _, id := range provider.DefaultPrograms(providerID) {
@@ -520,6 +524,8 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 				touchCodex = true
 			case apps.Grok:
 				touchGrok = true
+			case apps.WorkBuddy:
+				touchWorkBuddy = true
 			case apps.Antigravity:
 				touchAntigravity = true
 			}
@@ -541,6 +547,9 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	if touchGrok {
 		touched = append(touched, apps.Grok)
 	}
+	if touchWorkBuddy {
+		touched = append(touched, apps.WorkBuddy)
+	}
 	if touchAntigravity {
 		touched = append(touched, apps.Antigravity)
 	}
@@ -557,6 +566,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	touchDesktop = apps.Contains(touched, apps.ClaudeDesktop)
 	touchCodex = apps.Contains(touched, apps.Codex)
 	touchGrok = apps.Contains(touched, apps.Grok)
+	touchWorkBuddy = apps.Contains(touched, apps.WorkBuddy)
 	touchAntigravity = apps.Contains(touched, apps.Antigravity)
 	// Omitted model flags leave the field unset so the client uses its own
 	// default.
@@ -647,6 +657,10 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 	setCodex := codexModelValue != "" && !clearCodex
 	setDesktop := desktopModelValue != "" && !clearDesktop
 	setGrok := grokModelValue != "" && !clearGrok
+	workBuddyModelValue, clearWorkBuddy, workBuddyExplicit := takeModel(*workBuddyModel, set["workbuddy-model"])
+	if touchWorkBuddy && (!workBuddyExplicit || clearWorkBuddy) {
+		return 2, fmt.Errorf("%s", ui("WorkBuddy requires --workbuddy-model with a model id.", "WorkBuddy 必须通过 --workbuddy-model 指定模型 id。"))
+	}
 	setAntigravity := antigravityModelValue != "" && !clearAntigravity
 	prof := store.Profile{
 		Name:             name,
@@ -658,6 +672,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		CodexModel:       codexModelValue,
 		DesktopModel:     desktopModelValue,
 		GrokModel:        grokModelValue,
+		WorkBuddyModel:   workBuddyModelValue,
 		AntigravityModel: antigravityModelValue,
 		WireAPI:          wireAPI,
 	}
@@ -703,6 +718,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		TouchDesktop:          touchDesktop,
 		TouchCodex:            touchCodex,
 		TouchGrok:             touchGrok,
+		TouchWorkBuddy:        touchWorkBuddy,
 		TouchAntigravity:      touchAntigravity,
 		TouchOpenCode:         apps.Contains(touched, apps.OpenCode),
 		TouchPi:               apps.Contains(touched, apps.Pi),
@@ -722,6 +738,7 @@ func cmdSetup(args []string, stdout, stderr io.Writer, stdin io.Reader) (int, er
 		DesktopKey:            desktopKeyValue,
 		CodexKey:              codexKeyValue,
 		GrokKey:               grokKeyValue,
+		WorkBuddyKey:          key,
 		AntigravityKey:        antigravityKeyValue,
 	}
 	if err := e.prepareClients(&req, prof); err != nil {
@@ -995,6 +1012,9 @@ func selectedProgramIDs(req apply.Request) []apps.ID {
 	if req.TouchGrok {
 		ids = append(ids, apps.Grok)
 	}
+	if req.TouchWorkBuddy {
+		ids = append(ids, apps.WorkBuddy)
+	}
 	if req.TouchAntigravity {
 		ids = append(ids, apps.Antigravity)
 	}
@@ -1020,6 +1040,9 @@ func configuredSummary(claude, codex bool, report apply.Report) string {
 	}
 	if report.GrokPath != "" {
 		names = append(names, "Grok Build")
+	}
+	if report.WorkBuddyPath != "" {
+		names = append(names, "WorkBuddy")
 	}
 	if report.AntigravityPath != "" {
 		names = append(names, "Antigravity CLI")
@@ -1047,6 +1070,9 @@ func touchedIDs(claude, codex bool, report apply.Report) []apps.ID {
 	if report.GrokPath != "" {
 		ids = append(ids, apps.Grok)
 	}
+	if report.WorkBuddyPath != "" {
+		ids = append(ids, apps.WorkBuddy)
+	}
 	if report.AntigravityPath != "" {
 		ids = append(ids, apps.Antigravity)
 	}
@@ -1063,6 +1089,8 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	req.ClaudePath = e.layout.ClaudePath
 	req.CodexPath = e.layout.CodexPath
 	req.GrokPath = e.layout.GrokPath
+	req.WorkBuddyPath = e.layout.WorkBuddyPath
+	req.CodeBuddyPath = e.layout.CodeBuddyPath
 	req.AntigravityPath = e.layout.AntigravityPath
 	req.RCFile = e.layout.RCFile
 	req.Shell = e.layout.Shell
@@ -1075,6 +1103,7 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	req.CodexModel = prof.CodexModel
 	req.DesktopModel = prof.DesktopModel
 	req.GrokModel = prof.GrokModel
+	req.WorkBuddyModel = prof.WorkBuddyModel
 	req.AntigravityModel = prof.AntigravityModel
 	req.WireAPI = prof.WireAPI
 	req.DesktopDir = e.layout.DesktopLibrary
@@ -1095,6 +1124,9 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	if prof.GrokKey != "" {
 		req.GrokKey = prof.GrokKey
 	}
+	if prof.WorkBuddyKey != "" {
+		req.WorkBuddyKey = prof.WorkBuddyKey
+	}
 	if prof.AntigravityKey != "" {
 		req.AntigravityKey = prof.AntigravityKey
 	}
@@ -1109,6 +1141,7 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	e.state.Apply.Desktop = req.TouchDesktop || (!req.AppsExplicit && req.TouchClaude)
 	e.state.Apply.Codex = req.TouchCodex
 	e.state.Apply.Grok = req.TouchGrok
+	e.state.Apply.WorkBuddy = req.TouchWorkBuddy
 	e.state.Apply.Antigravity = req.TouchAntigravity
 	e.state.Apply.OpenCode = req.TouchOpenCode
 	e.state.Apply.Pi = req.TouchPi
@@ -1116,6 +1149,7 @@ func (e env) saveProfile(prof store.Profile, req apply.Request) (apply.Report, e
 	e.state.Apply.ClaudePath = e.layout.ClaudePath
 	e.state.Apply.CodexPath = e.layout.CodexPath
 	e.state.Apply.GrokPath = e.layout.GrokPath
+	e.state.Apply.WorkBuddyPath = e.layout.WorkBuddyPath
 	e.state.Apply.AntigravityPath = e.layout.AntigravityPath
 	if e.userEnv {
 		e.state.Apply.ShellKind = "userenv"
@@ -1176,6 +1210,9 @@ func printSetup(e env, prof store.Profile, report apply.Report, claude, codex, s
 	}
 	if report.GrokPath != "" {
 		row("Grok Build", "Grok Build", e.show(report.GrokPath), &prof.GrokModel)
+	}
+	if report.WorkBuddyPath != "" {
+		row("WorkBuddy", "WorkBuddy", e.show(report.WorkBuddyPath), &prof.WorkBuddyModel)
 	}
 	if report.AntigravityPath != "" {
 		row("Antigravity CLI", "Antigravity CLI", e.show(report.AntigravityPath), &prof.AntigravityModel)
@@ -1760,8 +1797,9 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	touchShell := e.state.Apply.Shell
 	touchDesktop := e.state.Apply.Desktop
 	touchGrok := e.state.Apply.Grok
+	touchWorkBuddy := e.state.Apply.WorkBuddy
 	touchAntigravity := e.state.Apply.Antigravity
-	if !touchClaude && !touchCodex && !touchShell && !touchDesktop && !touchGrok && !touchAntigravity && !e.state.Apply.OpenCode && !e.state.Apply.Pi {
+	if !touchClaude && !touchCodex && !touchShell && !touchDesktop && !touchGrok && !touchWorkBuddy && !touchAntigravity && !e.state.Apply.OpenCode && !e.state.Apply.Pi {
 		if requirePrior {
 			// Nothing was set up yet: write what setup writes by default.
 			touchCodex = true
@@ -1770,6 +1808,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	if !e.state.Apply.Selective {
 		touchDesktop = touchClaude
 		touchGrok = false
+		touchWorkBuddy = false
 		touchAntigravity = false
 	}
 	claudePath := e.layout.ClaudePath
@@ -1792,6 +1831,10 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	if e.state.Apply.GrokPath != "" {
 		grokPath = e.state.Apply.GrokPath
 	}
+	workBuddyPath := e.layout.WorkBuddyPath
+	if e.state.Apply.WorkBuddyPath != "" {
+		workBuddyPath = e.state.Apply.WorkBuddyPath
+	}
 	antigravityPath := e.layout.AntigravityPath
 	if e.state.Apply.AntigravityPath != "" {
 		antigravityPath = e.state.Apply.AntigravityPath
@@ -1800,6 +1843,8 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 		ClaudePath:            claudePath,
 		CodexPath:             codexPath,
 		GrokPath:              grokPath,
+		WorkBuddyPath:         workBuddyPath,
+		CodeBuddyPath:         e.layout.CodeBuddyPath,
 		AntigravityPath:       antigravityPath,
 		RCFile:                rc,
 		Shell:                 shell,
@@ -1811,17 +1856,20 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 		CodexModel:            prof.CodexModel,
 		DesktopModel:          prof.DesktopModel,
 		GrokModel:             prof.GrokModel,
+		WorkBuddyModel:        prof.WorkBuddyModel,
 		AntigravityModel:      prof.AntigravityModel,
 		WireAPI:               prof.WireAPI,
 		ClaudeKey:             prof.ClaudeKey,
 		DesktopKey:            prof.DesktopKey,
 		CodexKey:              prof.CodexKey,
 		GrokKey:               prof.GrokKey,
+		WorkBuddyKey:          prof.WorkBuddyKey,
 		AntigravityKey:        prof.AntigravityKey,
 		TouchClaude:           touchClaude,
 		TouchDesktop:          touchDesktop,
 		TouchCodex:            touchCodex,
 		TouchGrok:             touchGrok,
+		TouchWorkBuddy:        touchWorkBuddy,
 		TouchAntigravity:      touchAntigravity,
 		TouchOpenCode:         e.state.Apply.OpenCode,
 		TouchPi:               e.state.Apply.Pi,
@@ -1854,6 +1902,7 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 	e.layout.ClaudePath = claudePath
 	e.layout.CodexPath = codexPath
 	e.layout.GrokPath = grokPath
+	e.layout.WorkBuddyPath = workBuddyPath
 	e.layout.AntigravityPath = antigravityPath
 	e.layout.RCFile = rc
 	e.layout.Shell = shell
@@ -1878,11 +1927,13 @@ func (e env) applyProfile(prof store.Profile, requirePrior bool, clears modelCle
 		e.state.Apply.Desktop = touchDesktop
 		e.state.Apply.Codex = touchCodex
 		e.state.Apply.Grok = touchGrok
+		e.state.Apply.WorkBuddy = touchWorkBuddy
 		e.state.Apply.Antigravity = touchAntigravity
 		e.state.Apply.Shell = touchShell
 		e.state.Apply.ClaudePath = claudePath
 		e.state.Apply.CodexPath = codexPath
 		e.state.Apply.GrokPath = grokPath
+		e.state.Apply.WorkBuddyPath = workBuddyPath
 		e.state.Apply.AntigravityPath = antigravityPath
 		e.state.Apply.RCFile = rc
 		e.state.Apply.ShellKind = shell
@@ -2773,7 +2824,7 @@ Flags:
   --profile NAME         Profile name (default: active profile, or "default")
   --label TEXT           Label stored with the profile
   --apps LIST            codex, claude-code, claude-desktop, antigravity (alias agy),
-                         opencode, pi, grok.
+                         opencode, pi, grok, workbuddy.
                          Only those programs are written. Without --apps, setup
                          writes the provider's default program. Only Antigravity CLI's variables
                          go to the shell startup file.
@@ -2944,7 +2995,7 @@ API key, and it never changes or removes ~/.deeprouter/image-skill.json.
 Generating an image later may be billed.
 
 To also save the image API address, token, protocol, and model, run deeprouter with no
-arguments and choose Image Skill (8) in the program list. When the Skill's script runs it uses,
+arguments and choose Image Skill (9) in the program list. When the Skill's script runs it uses,
 first match wins and never mixed:
   1. DEEPROUTER_IMAGE_BASE_URL and DEEPROUTER_IMAGE_API_KEY, both set
      (only one of them set is an error)

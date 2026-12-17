@@ -1883,6 +1883,43 @@ func TestAntigravityUserEnvRestoresPreviousKey(t *testing.T) {
 	}
 }
 
+func TestSetupWorkBuddyAndRestore(t *testing.T) {
+	home := t.TempDir()
+	work := filepath.Join(home, ".workbuddy", "models.json")
+	codeBuddy := filepath.Join(home, ".codebuddy", "models.json")
+	for _, path := range []string{work, codeBuddy} {
+		mustWriteFile(t, path, "[]")
+	}
+	out, stderr, code := run(t, home, nil, "setup", "--apps", "workbuddy", "--workbuddy-model", "deepseek-r1", "--api-key", testgate.GoodKey, "--base-url", "https://gw.example")
+	if code != 0 {
+		t.Fatalf("setup %d\n%s\n%s", code, out, stderr)
+	}
+	for _, path := range []string{work, codeBuddy} {
+		if !strings.Contains(stderr, filepath.Base(filepath.Dir(path))) || !strings.Contains(mustRead(t, path), `"id": "deepseek-r1"`) {
+			t.Fatalf("missing preview or model for %s: %s", path, stderr)
+		}
+	}
+	out, stderr, code = run(t, home, nil, "restore")
+	if code != 0 || mustRead(t, work) != "[]" || mustRead(t, codeBuddy) != "[]" {
+		t.Fatalf("restore %d\n%s\n%s", code, out, stderr)
+	}
+}
+
+func TestWizardTTYSelectsWorkBuddy(t *testing.T) {
+	home := t.TempDir()
+	srv := testgate.New()
+	defer srv.Close()
+	withTerminal(t)
+	answers := wizardCustom("8", srv.URL+"\n"+testgate.GoodKey+"\n1\n\n")
+	out, stderr, code := runWizard(t, home, "", answers)
+	if code != 0 || !strings.Contains(out, "Restart WorkBuddy") || !strings.Contains(out, "manually in the Custom group") {
+		t.Fatalf("wizard %d\n%s\n%s", code, out, stderr)
+	}
+	if !strings.Contains(mustRead(t, filepath.Join(home, ".workbuddy", "models.json")), testgate.GoodKey) {
+		t.Fatal("missing WorkBuddy key")
+	}
+}
+
 func TestWizardTTYSelectsGrokOnly(t *testing.T) {
 	home := t.TempDir()
 	srv := testgate.New()

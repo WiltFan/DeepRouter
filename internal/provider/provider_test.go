@@ -139,7 +139,7 @@ func TestOfficialPresetsMatchClientRoutes(t *testing.T) {
 	if _, err := Parse("openai"); err != nil {
 		t.Fatal(err)
 	}
-	if got := Offered("openai"); len(got) != 3 || got[0] != "codex" || got[1] != "opencode" || got[2] != "pi" {
+	if got := Offered("openai"); len(got) != 4 || got[0] != "codex" || got[1] != "opencode" || got[2] != "pi" || got[3] != "workbuddy" {
 		t.Fatalf("openai offered %v", got)
 	}
 	ep, err := gateway.ParseBase(openai.BaseURL)
@@ -187,7 +187,7 @@ func TestOfficialPresetsMatchClientRoutes(t *testing.T) {
 	if xai.BaseURL != "https://api.x.ai" || xai.Name != "xAI Grok" {
 		t.Fatal(xai)
 	}
-	if got := Offered("xai"); len(got) != 4 || got[0] != "codex" || got[1] != "opencode" || got[2] != "pi" || got[3] != "grok" {
+	if got := Offered("xai"); len(got) != 5 || got[0] != "codex" || got[1] != "opencode" || got[2] != "pi" || got[3] != "grok" || got[4] != "workbuddy" {
 		t.Fatalf("xai offered %v", got)
 	}
 	ep, err = gateway.ParseBase(xai.BaseURL)

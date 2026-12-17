@@ -57,7 +57,7 @@ func TestImageBackRetainsAnswersAndCatalog(t *testing.T) {
 	calls := withCatalog(t, listOf(t, `{"data":[{"id":"gpt-image-2"}]}`))
 	// 0 backs out of the token, address, protocol, and model-id steps. back is
 	// the hidden alias and is used once at the address step.
-	answers := strings.Join([]string{"8", "6", "4", "https://img.example.com", "img-fake-key",
+	answers := strings.Join([]string{"9", "6", "4", "https://img.example.com", "img-fake-key",
 		"", "0", "0", "0", "back", "0", "", "", "", "", "", "2", "0", "2", "gpt-image-fake", ""}, "\n")
 	_, stderr, code := runMenu(t, home, answers)
 	if code != 0 || len(*calls) != 1 || (*calls)[0] != (catalogCall{"https://img.example.com", "img-fake-key"}) || !strings.Contains(stderr, "Programs [6]: ") {
@@ -70,8 +70,8 @@ func TestImageBackRetainsAnswersAndCatalog(t *testing.T) {
 
 func TestImageBackToOpeningMenuWritesNothing(t *testing.T) {
 	home := t.TempDir()
-	_, stderr, code := runMenu(t, home, "8\n\n0\n0\n0\n")
-	if code != 0 || !strings.Contains(stderr, "Programs [8]: ") || !strings.Contains(stderr, "Nothing was written.") {
+	_, stderr, code := runMenu(t, home, "9\n\n0\n0\n0\n")
+	if code != 0 || !strings.Contains(stderr, "Programs [9]: ") || !strings.Contains(stderr, "Nothing was written.") {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}
 	assertEmptyHome(t, home)
@@ -81,7 +81,7 @@ func TestMenuExitAfterProgramSave(t *testing.T) {
 	home := t.TempDir()
 	server := testgate.New()
 	defer server.Close()
-	answers := "1,8\n" + platformChoice("1", provider.CustomID) + "\n" + server.URL + "\n" + testgate.GoodKey + "\n\n0\n0\n0\n"
+	answers := "1,9\n" + platformChoice("1", provider.CustomID) + "\n" + server.URL + "\n" + testgate.GoodKey + "\n\n0\n0\n0\n"
 	_, stderr, code := runMenuCLIs(t, home, withCodexCLI, answers)
 	if code != 0 || !strings.Contains(stderr, "Exiting.") || strings.Contains(stderr, "Nothing was written.") {
 		t.Fatalf("code %d\n%s", code, stderr)

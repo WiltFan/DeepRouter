@@ -65,7 +65,7 @@ $env:DEEPROUTER_API_KEY = 'sk-your-key'
 
 ## 配置
 
-终端里不带参数运行 `deeprouter`，直接进入下面的程序配置向导，第一屏就是程序列表：`1) Codex / ChatGPT`、`2) Claude Code`、`3) Claude Desktop`、`4) Antigravity CLI`、`5) OpenCode`、`6) Pi Coding CLI`、`7) Grok Build`，最后是可选的 `8) 生图Skill`。直接回车只配置 Codex / ChatGPT，不装 Skill、不写生图配置；生图Skill 可以单选，也可以和程序一起选（如 `1,8`），见[在程序列表里安装并设置生图地址和令牌](#在程序列表里安装并设置生图地址和令牌)。界面默认是简体中文，`setup`、`test` 等命令的输出和报错也一样。只有 `LC_ALL`（为空时看 `LANG`）明确是英文（例如 `en_US.UTF-8`）时才用英文；`C`、`POSIX` 和空值仍是中文。`--lang zh` 或 `--lang en` 可以直接指定。标准输入不是终端时（`deeprouter </dev/null` 或管道），不显示菜单，向导打印 `请在终端中运行 deeprouter。` 和 `setup` 的用法，不写文件，退出码是 2。第一步选择程序。提示是 `程序 [1]:`，多选示例是 `1,2`。直接回车配置 Codex / ChatGPT。
+终端里不带参数运行 `deeprouter`，直接进入下面的程序配置向导，第一屏就是程序列表：`1) Codex / ChatGPT`、`2) Claude Code`、`3) Claude Desktop`、`4) Antigravity CLI`、`5) OpenCode`、`6) Pi Coding CLI`、`7) Grok Build`、`8) WorkBuddy`，最后是可选的 `9) 生图Skill`。直接回车只配置 Codex / ChatGPT，不装 Skill、不写生图配置；生图Skill 可以单选，也可以和程序一起选（如 `1,9`），见[在程序列表里安装并设置生图地址和令牌](#在程序列表里安装并设置生图地址和令牌)。界面默认是简体中文，`setup`、`test` 等命令的输出和报错也一样。只有 `LC_ALL`（为空时看 `LANG`）明确是英文（例如 `en_US.UTF-8`）时才用英文；`C`、`POSIX` 和空值仍是中文。`--lang zh` 或 `--lang en` 可以直接指定。标准输入不是终端时（`deeprouter </dev/null` 或管道），不显示菜单，向导打印 `请在终端中运行 deeprouter。` 和 `setup` 的用法，不写文件，退出码是 2。第一步选择程序。提示是 `程序 [1]:`，多选示例是 `1,2`。直接回车配置 Codex / ChatGPT。
 
 然后选择平台。DeepRouter、WolfAI 和 LinkMesh 支持所有客户端，所以每一份列表里都有它们。官方接口只在选中的每个程序都能使用时出现。自定义网关地址始终在最后。只选 Codex / ChatGPT 时，列表是：
 
@@ -106,6 +106,10 @@ deeprouter setup --provider xai --apps codex,grok
 LinkMesh 是 sub2api。不带 key 探测时，`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages` 和 `POST /v1beta/models/{model}:generateContent` 都是 401（路由存在）。`POST /v1/models/{model}:generateContent` 是 404，Gemini 不用这条路径。因此 Codex 的 `wire_api` 是 `responses`，`base_url` 是 `https://www.linkmesh.org/v1`；Claude Code 的 `ANTHROPIC_BASE_URL` 是 `https://www.linkmesh.org`（不带 `/v1`）。这五个程序都会写入。路由不存在的程序会被跳过并打印原因。
 
 模型 id 以 `deeprouter models` 的结果为准；下面的 id 只是示例。省略模型标志或传 `default` 时，setup 不写模型，但 Grok Build 除外：没传 `--grok-model` 时自动写入列表中最新的 Grok 模型，未列出时退出码为 1，不写配置。`--grok-model default` 不会接受。Codex / ChatGPT 会保留已有的根表 `model` 行；其它程序会删掉以前写过的模型行。`setup` 通过拉取模型列表检查令牌，手动指定模型时只校验格式。只有明确指定的模型 id 会替换 Codex 的 `model` 行。
+
+### WorkBuddy 模型
+
+选择 WorkBuddy 后，向导按平台输入令牌、获取模型列表并选择模型；列表会隐藏 id 中包含 `image` 的图像模型。配置写入 `~/.workbuddy/models.json`（Windows：`%USERPROFILE%\.workbuddy\models.json`）。若 `~/.codebuddy/models.json` 已存在，也会合并更新该文件，同时保留其余模型和未知字段。URL 会补齐为完整的 `POST /v1/chat/completions`：网关源站会补 `/v1/chat/completions`，以 `/v1` 结尾的地址会补 `/chat/completions`，已带完整路径的地址不会重复拼接。保存后必须重启 WorkBuddy，再到模型选择器的 Custom 分组手动选择新模型；保存不等于切换模型。
 
 ### Claude Code
 
@@ -203,9 +207,9 @@ Skill 文件内置在 deeprouter 里，安装不联网、不调用生图接口�
 
 ### 在程序列表里安装并设置生图地址和令牌
 
-运行 `deeprouter`，在程序列表里选 `8) 生图Skill`。单选时不走程序配置；和程序一起选（如 `1,8`）时先照常配置程序，再进入下面的步骤。生图的地址、令牌和模型单独保存，不会替换程序的令牌，也不需要先配置程序：
+运行 `deeprouter`，在程序列表里选 `9) 生图Skill`。单选时不走程序配置；和程序一起选（如 `1,9`）时先照常配置程序，再进入下面的步骤。生图的地址、令牌和模型单独保存，不会替换程序的令牌，也不需要先配置程序：
 
-1. 为当前用户（所有项目）安装或更新 Skill，不问安装范围，也不问 `安装？[Y/n]`。装到同一列表里选的程序；只选 `8` 时问 `程序 [1,2]：`（直接回车装 Codex 和 Claude Code，3 到 8 是可选的 Claude Desktop、Grok Build、Antigravity CLI、OpenCode、Pi Coding CLI、WorkBuddy）。已有内容不同的文件夹仍会询问是否替换（默认不替换）。装到单个项目请用 `deeprouter skill install --project 目录`。
+1. 为当前用户（所有项目）安装或更新 Skill，不问安装范围，也不问 `安装？[Y/n]`。装到同一列表里选的程序；只选 `9` 时问 `程序 [1,2]：`（直接回车装 Codex 和 Claude Code，3 到 8 是可选的 Claude Desktop、Grok Build、Antigravity CLI、OpenCode、Pi Coding CLI、WorkBuddy）。已有内容不同的文件夹仍会询问是否替换（默认不替换）。装到单个项目请用 `deeprouter skill install --project 目录`。
 2. 选生图接口地址（`地址 [1]: `）：`1) DeepRouter https://deeprouter.top`（默认）、`2) WolfAI https://wolfai.top`、`3) LinkMesh https://www.linkmesh.org`、`4) 自定义网关地址`。官方接口（OpenAI、Anthropic、Gemini、xAI）不在这个列表里。自定义地址必须以 `https://` 开头，不能带用户名或密码、`?` 或 `#`；末尾的 `/v1` 或 `/v1beta` 会去掉，不会重复。选好后会显示令牌只会发送到哪个主机。
 3. 输入令牌（不显示）。和程序配置一样：这个地址已有当前令牌时，提示里显示打码后的令牌，直接回车沿用；没有时直接回车会提示 `令牌不能为空，请重新输入。`。输入新令牌只保存给生图Skill。别的平台或别的自定义主机的令牌不会被沿用。
 4. 选择协议和模型。输完令牌后，`deeprouter` 向选定的地址免费查询模型列表。DeepRouter 兼容网关使用 `GET /v1/models` 和 `Authorization: Bearer`。通过自定义 HTTPS 地址填写 Google 官方主机 `generativelanguage.googleapis.com` 时，使用 `GET /v1beta/models` 和 `x-goog-api-key`，只读取第一页。按 `0` 返回时，同一组地址和令牌会复用列表。

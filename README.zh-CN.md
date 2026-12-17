@@ -4,7 +4,7 @@
 
 一条命令，把兼容 OpenAI 与 Anthropic 的 API 网关接到你选定的编程工具上。
 
-本仓库是开源一键配置工具，用来把 Codex / ChatGPT 桌面端、Claude Code、Claude Desktop、Antigravity CLI（`agy`，Gemini CLI 的官方继任者）、OpenCode CLI / Desktop、Pi Coding CLI 和 Grok Build 接到兼容的 API 网关。配置菜单还提供可选的生图Skill，单独设置生图地址、令牌和模型。
+本仓库是开源一键配置工具，用来把 Codex / ChatGPT 桌面端、Claude Code、Claude Desktop、Antigravity CLI（`agy`，Gemini CLI 的官方继任者）、OpenCode CLI / Desktop、Pi Coding CLI、Grok Build 和 WorkBuddy 接到兼容的 API 网关。配置菜单还提供可选的生图Skill，单独设置生图地址、令牌和模型。
 
 要用 DeepRouter（deeprouter.top）把 Claude Code、Codex、GPT 等接入同一个密钥：先到 [DeepRouter 官网](https://deeprouter.top/) 创建密钥（填你自己的），再按下文安装并运行 `deeprouter`，向导里选择 DeepRouter 即可。常见问题见 [FAQ](https://deeprouter.top/faq)。
 
@@ -140,7 +140,8 @@ DeepRouter
 5) OpenCode CLI / Desktop  本地共用配置：~/.config/opencode/opencode.json(c)
 6) Pi Coding CLI           ~/.pi/agent/
 7) Grok Build              ~/.grok/config.toml
-8) 生图Skill               可选：安装生图Skill，并设置它单独使用的生图地址、令牌
+8) WorkBuddy               ~/.workbuddy/models.json
+9) 生图Skill               可选：安装生图Skill，并设置它单独使用的生图地址、令牌
                            和模型
 0) 退出
 程序 [1]:
@@ -148,7 +149,7 @@ DeepRouter
 
 这个 80 列终端示例中的说明按显示宽度对齐，换行后保持缩进。第一屏选 `0) 退出` 会以退出码 0 结束，不写入任何文件。后续编号菜单中，`0) 返回` 会回到上一步并保留本次输入。返回后沿用同一地址和令牌时，会复用已获取的模型列表。
 
-直接回车和以前一样只配置 Codex / ChatGPT，不安装 Skill、不写生图配置，也不获取绘画模型。`8` 是可选的[生图Skill](#生图地址和令牌)：只选它时不走程序配置；和程序一起选（如 `1,8`）时，先配置程序，再进入生图Skill。生图的地址、令牌和模型单独保存，不会替换程序的令牌，也不需要先配置程序。在列表处按 Ctrl-D 或 Ctrl-C 不写入任何文件。生图Skill 这一项仅出现在不带参数启动时的程序列表。`install.sh` 和 `install.ps1` 在有控制终端时会在装完后直接运行 `deeprouter`。程序只改你勾选的那些工具，其余文件不动。
+直接回车和以前一样只配置 Codex / ChatGPT，不安装 Skill、不写生图配置，也不获取绘画模型。`9` 是可选的[生图Skill](#生图地址和令牌)：只选它时不走程序配置；和程序一起选（如 `1,9`）时，先配置程序，再进入生图Skill。生图的地址、令牌和模型单独保存，不会替换程序的令牌，也不需要先配置程序。在列表处按 Ctrl-D 或 Ctrl-C 不写入任何文件。生图Skill 这一项仅出现在不带参数启动时的程序列表。`install.sh` 和 `install.ps1` 在有控制终端时会在装完后直接运行 `deeprouter`。程序只改你勾选的那些工具，其余文件不动。
 
 界面默认是简体中文。只有语言环境明确是英文时才用英文：`LC_ALL`（为空时看 `LANG`）是 `en`、`en_US.UTF-8`、`en-GB` 这类值。`C`、`POSIX` 和空值仍是中文。`--lang en` 或 `DEEPROUTER_LANG=en` 选英文，`--lang zh` 或 `DEEPROUTER_LANG=zh` 选中文，不管语言环境是什么。`DEEPROUTER_LANG` 是别的值时忽略它。这条规则对所有命令都一样，包括 `setup`、`test` 和它们的报错，两个安装脚本也一样。
 
@@ -243,7 +244,7 @@ deeprouter setup \
 | 标志 | 作用 |
 | --- | --- |
 | `--provider NAME` | `deeprouter`（默认，`https://deeprouter.top`）、`wolfai`（`https://wolfai.top`）、`linkmesh`（`https://www.linkmesh.org`）、`openai`（`https://api.openai.com`）、`anthropic`（`https://api.anthropic.com`）、`gemini`（`https://generativelanguage.googleapis.com`）或 `xai`（`https://api.x.ai`）。`DEEPROUTER_PROVIDER` 选的是同一组平台。`--base-url` 只覆盖地址，平台 id 不变。Codex 写入 `model_provider = "<id>"` 和 `[model_providers.<id>]`。Grok Build 写入 `[model.<id>]`。再次配置会删掉上一次的托管段（`deeprouter`、`wolfai`、`linkmesh`、`openai-api`、`anthropic`、`gemini`、`xai` 或 `custom`），其它表不动。`[model_providers.openai]` 不在这些段里。四个官方名称会确认令牌，不提供模型列表，并且只提供给协议匹配的客户端。`--skip-verify` 在这次检查连不上时仍然写入。令牌被拒绝时仍然不写入，包括服务商用 HTTP 400 表示密钥无效。`install.sh` 和 `install.ps1` 会把 `--provider` 和 `DEEPROUTER_PROVIDER` 传给后面的配置 |
-| `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`，逗号或空格分隔。旧的 `gemini`（Gemini CLI）id 已移除，传入会报错并指引改用 `antigravity` |
+| `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`、`workbuddy`，逗号或空格分隔。旧的 `gemini`（Gemini CLI）id 已移除，传入会报错并指引改用 `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | 各程序共用的 key。某个程序没单独给 key 时用它 |
 | `--claude-code-key`、`--claude-desktop-key`、`--codex-key`、`--grok-key`、`--antigravity-key` | 只写入对应程序。省略时用共用 key |
 | `--claude-model`、`--claude-desktop-model`、`--codex-model`、`--grok-model`、`--antigravity-model` | 对应程序的模型 id。只校验格式。省略这个标志或传 `default` 时不写模型，但 `--grok-model` 除外：在网关上省略它会写入列表中最新的 Grok Build 模型，传 `default` 会被拒绝。Codex / ChatGPT 保留已有的根表 `model` 行，传入具体模型 id 才会替换它。除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型：Claude Code 删掉 `ANTHROPIC_MODEL`。Antigravity CLI 不同：不写模型条目，也不删它设置里已有的 `customModelsConfig` 条目，`agy` 继续用自己的模型列表。Claude Desktop 删掉只有一项的 `inferenceModels`，并设置 `modelDiscoveryEnabled`；列了不止一个模型时保持不动。没传 `--claude-desktop-model` 时，`--claude-model` 也用于 Claude Desktop |
@@ -394,6 +395,10 @@ api_backend = "chat_completions"
 
 `GROK_MODELS_BASE_URL` 配合 `XAI_API_KEY` 也可以做环境变量方式的模型发现。图形界面或非 shell 启动看不到 shell 环境，所以不用它作为写入方式。改完配置后新开一个 Grok Build 会话，它才会重新读 `config.toml`。
 
+### WorkBuddy
+
+向导把自定义模型写入 `~/.workbuddy/models.json`（Windows：`%USERPROFILE%\.workbuddy\models.json`）。如果 `~/.codebuddy/models.json` 已存在，也会同步更新该目录。已有模型和未知字段会保留。模型 URL 会规范为完整的 `POST /v1/chat/completions` 地址：可填写网关源站、以 `/v1` 结尾的基址或完整接口路径，尾部斜杠会自动处理。保存后重启 WorkBuddy，并在 Custom 分组中手动选择新模型；保存配置不会自动切换当前选择。
+
 ### Antigravity CLI（agy）
 
 Antigravity CLI（`agy`）是 Gemini CLI 的官方继任者。旧的 `gemini` / `gemini-cli` 程序 id、`--gemini-model` 和 `--gemini-key` 已移除，使用时会报错并指引改用 `antigravity`（别名 `agy`）、`--antigravity-model` 和 `--antigravity-key`。`--provider gemini` 预设（Google 官方接口）和 Gemini 模型名不受影响。
@@ -491,11 +496,11 @@ Windows 上 `~` 是 `%USERPROFILE%`。这些是 [Codex Skills](https://learn.cha
 
 ### 生图地址和令牌
 
-在终端里运行 `deeprouter`，在程序列表里选 `8) 生图Skill`（英文界面是 `8) Image Skill`），可以单选，也可以和程序一起选（`1,8`）。这一项是可选的，也是命令行唯一会写入生图令牌的地方。和程序一起选时，先照常配置程序（程序自己的令牌和模型）。
+在终端里运行 `deeprouter`，在程序列表里选 `9) 生图Skill`（英文界面是 `9) Image Skill`），可以单选，也可以和程序一起选（`1,9`）。这一项是可选的，也是命令行唯一会写入生图令牌的地方。和程序一起选时，先照常配置程序（程序自己的令牌和模型）。
 
 `deeprouter` 或 `deeprouter skill` 的初始菜单中，`0) 退出` 的退出码是 0。后续编号菜单中，`0) 返回` 会回到上一步并保留本次输入。在打印 `输入 0 可回到上一步。` 的文字、令牌或是/否提问处输入 `0` 即可返回；这些地方单独的 `0` 一律表示返回，不能当作模型 id 或令牌。返回后沿用同一地址和令牌时，会复用本次已获取的生图模型列表。
 
-1. 选择要为当前用户（所有项目）安装 Skill 的程序。只选 `8` 时会问 `程序 [1,2]：`（直接回车选择 Codex 和 Claude Code），否则沿用初始列表里选的程序。文件夹内容不同时需要确认替换。选定生图模型后，安装器才会列出并写入文件夹。装到单个项目请用 `deeprouter skill install --project 目录`。
+1. 选择要为当前用户（所有项目）安装 Skill 的程序。只选 `9` 时会问 `程序 [1,2]：`（直接回车选择 Codex 和 Claude Code），否则沿用初始列表里选的程序。文件夹内容不同时需要确认替换。选定生图模型后，安装器才会列出并写入文件夹。装到单个项目请用 `deeprouter skill install --project 目录`。
 2. 选生图接口地址。列表和程序配置里的托管网关来自同一张表，最后是自定义项；不提供 OpenAI、Anthropic、Gemini、xAI 这些官方接口：
 
    ```text

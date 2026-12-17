@@ -266,6 +266,7 @@ func linkmeshPrograms() []Program {
 func openaiPrograms() []Program {
 	return []Program{
 		{App: apps.Codex, Exposed: true, Route: "POST /v1/responses", CodexWire: "responses"},
+		{App: apps.WorkBuddy, Exposed: true, Route: "POST /v1/chat/completions"},
 		{App: apps.ClaudeCode, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: false, Route: "POST /v1/chat/completions"},
@@ -299,6 +300,7 @@ func xaiPrograms() []Program {
 		{App: apps.ClaudeCode, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.ClaudeDesktop, Exposed: false, Route: "POST /v1/messages"},
 		{App: apps.Grok, Exposed: true, Route: "POST /v1/chat/completions"},
+		{App: apps.WorkBuddy, Exposed: true, Route: "POST /v1/chat/completions"},
 		{App: apps.Antigravity, Exposed: false, Route: "POST /v1beta/models/{model}:generateContent"},
 	}
 }

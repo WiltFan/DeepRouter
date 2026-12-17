@@ -167,6 +167,79 @@ func TestApplyCreatesMissingFilesAndRestoreDeletesThem(t *testing.T) {
 	}
 }
 
+func TestApplyWorkBuddyAndRestoreBothCatalogs(t *testing.T) {
+	home := t.TempDir()
+	work := filepath.Join(home, ".workbuddy", "models.json")
+	code := filepath.Join(home, ".codebuddy", "models.json")
+	if err := os.MkdirAll(filepath.Dir(work), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(code), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	workOriginal := []byte(`{"version":1,"models":[{"id":"keep","extra":true}]}`)
+	codeOriginal := []byte(`[{"id":"code-keep","extra":2}]`)
+	if err := os.WriteFile(work, workOriginal, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(code, codeOriginal, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	backups := backup.Store{Dir: filepath.Join(home, "backups")}
+	report, err := Apply(Request{BaseURL: "https://gw.example/v1/", APIKey: "secret", ProviderID: "wolfai", Label: "WolfAI", TouchWorkBuddy: true, WorkBuddyPath: work, CodeBuddyPath: code, WorkBuddyModel: "deepseek-r1", Backups: backups})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.WorkBuddyPath != work {
+		t.Fatalf("report path %q", report.WorkBuddyPath)
+	}
+	for _, file := range []string{work, code} {
+		info, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode %o", file, info.Mode().Perm())
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"deepseek-r1", "WolfAI · deepseek-r1", "https://gw.example/v1/chat/completions", "secret", "supportsReasoning"} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s missing %q: %s", file, want, data)
+			}
+		}
+	}
+	if _, err := backups.Restore("original"); err != nil {
+		t.Fatal(err)
+	}
+	gotWork, _ := os.ReadFile(work)
+	gotCode, _ := os.ReadFile(code)
+	if string(gotWork) != string(workOriginal) || string(gotCode) != string(codeOriginal) {
+		t.Fatalf("restore mismatch: %s / %s", gotWork, gotCode)
+	}
+}
+
+func TestApplyWorkBuddyBadCatalogDoesNotOverwriteEitherFile(t *testing.T) {
+	dir := t.TempDir()
+	work := filepath.Join(dir, "models.json")
+	code := filepath.Join(dir, "codebuddy.json")
+	workRaw := []byte(`[{"id":"untouched"}]`)
+	codeRaw := []byte(`{"models":{}}`)
+	_ = os.WriteFile(work, workRaw, 0o600)
+	_ = os.WriteFile(code, codeRaw, 0o600)
+	_, err := Apply(Request{BaseURL: "https://gw.example", APIKey: "key", TouchWorkBuddy: true, WorkBuddyPath: work, CodeBuddyPath: code})
+	if err == nil {
+		t.Fatal("expected catalog parse error")
+	}
+	gotWork, _ := os.ReadFile(work)
+	gotCode, _ := os.ReadFile(code)
+	if string(gotWork) != string(workRaw) || string(gotCode) != string(codeRaw) {
+		t.Fatal("parse failure modified catalogs")
+	}
+}
+
 func TestApplyWritesDesktopLibrary(t *testing.T) {
 	home := t.TempDir()
 	desktop := filepath.Join(home, "Claude-3p", "configLibrary")

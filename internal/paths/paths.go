@@ -17,7 +17,9 @@ type Layout struct {
 	// DesktopLibrary is Claude Desktop's local configLibrary.
 	DesktopLibrary string
 	// GrokPath is Grok Build's user config.toml.
-	GrokPath string
+	GrokPath      string
+	WorkBuddyPath string
+	CodeBuddyPath string
 	// AntigravityPath is Antigravity CLI's user settings.json.
 	AntigravityPath string
 }
@@ -44,6 +46,8 @@ func Resolve(home, codexHome, shell, rcFile string) Layout {
 		ClaudePath:      filepath.Join(home, ".claude", "settings.json"),
 		CodexPath:       filepath.Join(codexDir, "config.toml"),
 		GrokPath:        filepath.Join(home, ".grok", "config.toml"),
+		WorkBuddyPath:   filepath.Join(home, ".workbuddy", "models.json"),
+		CodeBuddyPath:   filepath.Join(home, ".codebuddy", "models.json"),
 		AntigravityPath: filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"),
 		RCFile:          rc,
 		Shell:           shell,

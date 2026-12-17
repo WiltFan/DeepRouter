@@ -4,7 +4,7 @@
 
 One command to point the coding tools you choose at an OpenAI- and Anthropic-compatible API gateway.
 
-This repository is an open-source, one-command setup tool that connects Codex / ChatGPT desktop, Claude Code, Claude Desktop, Antigravity CLI (`agy`, the official successor of Gemini CLI), OpenCode CLI / Desktop, Pi Coding CLI, and Grok Build to a compatible API gateway. The setup menu also offers an optional Image Skill with its own address, token, and model.
+This repository is an open-source, one-command setup tool that connects Codex / ChatGPT desktop, Claude Code, Claude Desktop, Antigravity CLI (`agy`, the official successor of Gemini CLI), OpenCode CLI / Desktop, Pi Coding CLI, Grok Build, and WorkBuddy to a compatible API gateway. The setup menu also offers an optional Image Skill with its own address, token, and model.
 
 To use DeepRouter (deeprouter.top) with Claude Code, Codex, GPT, and more under a single key: first create a key on the [DeepRouter website](https://deeprouter.top/) (use your own key), then install and run `deeprouter` as described below and choose DeepRouter in the wizard. For common questions, see the [FAQ](https://deeprouter.top/faq).
 
@@ -115,7 +115,8 @@ Example: 1,2
                            ~/.config/opencode/opencode.json(c)
 6) Pi Coding CLI           ~/.pi/agent/
 7) Grok Build              ~/.grok/config.toml
-8) Image Skill             optional: install the image Skill, then set its own
+8) WorkBuddy               ~/.workbuddy/models.json
+9) Image Skill             optional: install the image Skill, then set its own
                            image address, token, and model
 0) Exit
 Programs [1]:
@@ -123,7 +124,7 @@ Programs [1]:
 
 The 80-column example aligns notes by terminal display width and indents wrapped lines. In this first menu, `0) Exit` exits with status 0 and writes nothing. In later numbered menus, `0) Back` returns to the previous step and keeps your answers for this run. Keeping the same address and token after going back reuses the model list already fetched.
 
-Enter selects Codex / ChatGPT only, exactly as before; it installs no Skill, writes no image config, and does not fetch image models. `8` is the optional [image Skill](#image-skill-address-and-token) item. Chosen alone it skips program setup; chosen with programs (for example `1,8`) it runs after their setup. Its address, token, and model are its own: they never replace the program token, and program setup is not needed first. Ctrl-D or Ctrl-C at the list writes nothing. The Image Skill row appears only in the no-argument program menu. `install.sh` and `install.ps1` start `deeprouter` after install when a controlling terminal is present. Only the tools you select are changed.
+Enter selects Codex / ChatGPT only, exactly as before; it installs no Skill, writes no image config, and does not fetch image models. `9` is the optional [image Skill](#image-skill-address-and-token) item. Chosen alone it skips program setup; chosen with programs (for example `1,9`) it runs after their setup. Its address, token, and model are its own: they never replace the program token, and program setup is not needed first. Ctrl-D or Ctrl-C at the list writes nothing. The Image Skill row appears only in the no-argument program menu. `install.sh` and `install.ps1` start `deeprouter` after install when a controlling terminal is present. Only the tools you select are changed.
 
 The interface is Simplified Chinese unless the locale is clearly English: `LC_ALL`, or `LANG` when `LC_ALL` is empty, is `en`, `en_US.UTF-8`, `en-GB`, or similar. `C`, `POSIX`, and an empty locale stay Chinese. `--lang en` or `DEEPROUTER_LANG=en` selects English, and `--lang zh` or `DEEPROUTER_LANG=zh` selects Chinese, whatever the locale says. An unknown `DEEPROUTER_LANG` value is ignored. The same rule covers every command, including `setup`, `test`, and their errors, and both installers. The examples below show the English text, with the Chinese where it helps.
 
@@ -218,7 +219,7 @@ deeprouter setup \
 | Flag | What it does |
 | --- | --- |
 | `--provider NAME` | `deeprouter` (default, `https://deeprouter.top`), `wolfai` (`https://wolfai.top`), `linkmesh` (`https://www.linkmesh.org`), `openai` (`https://api.openai.com`), `anthropic` (`https://api.anthropic.com`), `gemini` (`https://generativelanguage.googleapis.com`), or `xai` (`https://api.x.ai`). `DEEPROUTER_PROVIDER` selects the same preset. `--base-url` overrides the URL and keeps this id. Codex writes `model_provider = "<id>"` and `[model_providers.<id>]`. Grok Build writes `[model.<id>]`. Configuring again removes the previous managed section (`deeprouter`, `wolfai`, `linkmesh`, `openai-api`, `anthropic`, `gemini`, `xai`, or `custom`) and leaves unrelated tables alone. `[model_providers.openai]` is not one of those sections. The four official names check the token, do not offer a model list, and are offered only for the clients that speak that API. `--skip-verify` writes when that check cannot reach the API. A refused token, including a provider HTTP 400 that says the key is invalid, still writes nothing. `install.sh` and `install.ps1` pass `--provider` and `DEEPROUTER_PROVIDER` through to setup |
-| `--apps LIST` | `codex`, `claude-code`, `claude-desktop`, `antigravity` (alias `agy`), `opencode`, `pi`, `grok`, separated by commas or spaces. The old id `gemini` (Gemini CLI) was removed and is refused with a message that points to `antigravity` |
+| `--apps LIST` | `codex`, `claude-code`, `claude-desktop`, `antigravity` (alias `agy`), `opencode`, `pi`, `grok`, `workbuddy`, separated by commas or spaces. The old id `gemini` (Gemini CLI) was removed and is refused with a message that points to `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | Shared key. Used for any program that has no key of its own |
 | `--claude-code-key`, `--claude-desktop-key`, `--codex-key`, `--grok-key`, `--antigravity-key` | Written only to that program. Omitted flags use the shared key |
 | `--claude-model`, `--claude-desktop-model`, `--codex-model`, `--grok-model`, `--antigravity-model` | Model id for that program. Only the format is checked. When the flag is omitted, or is `default`, no model is written, except `--grok-model`: omitting it on a gateway writes the newest listed Grok Build model, and `default` is rejected. Codex / ChatGPT leaves an existing root `model` line unchanged; pass a model id to replace it. The other programs except Grok Build remove a model line written earlier so the program uses its own default: Claude Code loses `ANTHROPIC_MODEL`. Antigravity CLI behaves differently: no model entry is written and the `customModelsConfig` entries already in its settings stay, so `agy` keeps its own model list. Claude Desktop loses a single-entry `inferenceModels` and gets `modelDiscoveryEnabled`; a list of more than one model is left alone. `--claude-model` also applies to Claude Desktop when `--claude-desktop-model` is not given |
@@ -371,6 +372,10 @@ A project `.grok/config.toml` only contributes MCP, plugins, and permission rule
 
 `GROK_MODELS_BASE_URL` with `XAI_API_KEY` can also discover models through the environment. A GUI or non-shell launch does not see the shell environment, so that is not how this tool writes the config. Start a new Grok Build session after a change so it reads `config.toml` again.
 
+### WorkBuddy
+
+The setup wizard writes a custom model to `~/.workbuddy/models.json` (Windows: `%USERPROFILE%\.workbuddy\models.json`). If `~/.codebuddy/models.json` already exists, it updates that catalog too. Existing models and unknown fields are preserved. The model URL is normalized to the complete `POST /v1/chat/completions` endpoint: enter the gateway origin, a `/v1` base, or the full endpoint; trailing slashes are handled. After saving, restart WorkBuddy and select the new model manually in the Custom group. Saving the model does not switch the current selection.
+
 ### Antigravity CLI (agy)
 
 Antigravity CLI (`agy`) is the official successor of Gemini CLI. The old `gemini` / `gemini-cli` program id, `--gemini-model`, and `--gemini-key` were removed. They now stop with a message that points to `antigravity` (alias `agy`), `--antigravity-model`, and `--antigravity-key`. The `gemini` provider preset (`--provider gemini`, Google's official API) and Gemini model names are unchanged.
@@ -470,9 +475,9 @@ Safety:
 
 On the opening `deeprouter` or `deeprouter skill` menu, `0) Exit` exits with status 0. On later numbered menus, `0) Back` returns and keeps your answers for this run. Type `0` at a text, token, or yes/no prompt that prints `Type 0 to return.` A bare `0` there always means back, so it is not accepted as a model id or token. Going back and keeping the same address and token reuses the Image Skill model list.
 
-Run `deeprouter` in a terminal and choose `8) Image Skill` (Chinese: `8) 生图Skill`) in the program list, alone or with programs (`1,8`). It is optional, and it is the only way the CLI writes an image token. With programs, their setup runs first with its own token and model.
+Run `deeprouter` in a terminal and choose `9) Image Skill` (Chinese: `9) 生图Skill`) in the program list, alone or with programs (`1,9`). It is optional, and it is the only way the CLI writes an image token. With programs, their setup runs first with its own token and model.
 
-1. Choose the Skill targets for the current user (all projects). With `8` alone, `Programs [1,2]:` asks which programs (Enter selects Codex and Claude Code). Otherwise the targets come from the opening program selection. Conflicting folders require approval. The installer lists the folders and writes them after you choose the image model. For one project, use `deeprouter skill install --project DIR`.
+1. Choose the Skill targets for the current user (all projects). With `9` alone, `Programs [1,2]:` asks which programs (Enter selects Codex and Claude Code). Otherwise the targets come from the opening program selection. Conflicting folders require approval. The installer lists the folders and writes them after you choose the image model. For one project, use `deeprouter skill install --project DIR`.
 2. The image API address. The list comes from the same table as the program wizard's hosted gateways, followed by the custom entry. The official vendor APIs (OpenAI, Anthropic, Gemini, xAI) are not offered:
 
    ```text

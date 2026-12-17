@@ -25,6 +25,7 @@ type Profile struct {
 	CodexModel       string `json:"codex_model,omitempty"`
 	DesktopModel     string `json:"desktop_model,omitempty"`
 	GrokModel        string `json:"grok_model,omitempty"`
+	WorkBuddyModel   string `json:"workbuddy_model,omitempty"`
 	AntigravityModel string `json:"antigravity_model,omitempty"`
 	OpenCodeModel    string `json:"opencode_model,omitempty"`
 	PiModel          string `json:"pi_model,omitempty"`
@@ -35,6 +36,7 @@ type Profile struct {
 	DesktopKey     string `json:"desktop_key,omitempty"`
 	CodexKey       string `json:"codex_key,omitempty"`
 	GrokKey        string `json:"grok_key,omitempty"`
+	WorkBuddyKey   string `json:"workbuddy_key,omitempty"`
 	AntigravityKey string `json:"antigravity_key,omitempty"`
 	OpenCodeKey    string `json:"opencode_key,omitempty"`
 	PiKey          string `json:"pi_key,omitempty"`
@@ -60,6 +62,10 @@ func (p Profile) KeyFor(app string) string {
 		if p.GrokKey != "" {
 			return p.GrokKey
 		}
+	case "workbuddy":
+		if p.WorkBuddyKey != "" {
+			return p.WorkBuddyKey
+		}
 	case "antigravity":
 		if p.AntigravityKey != "" {
 			return p.AntigravityKey
@@ -82,6 +88,7 @@ type Apply struct {
 	Desktop         bool   `json:"desktop,omitempty"`
 	Codex           bool   `json:"codex"`
 	Grok            bool   `json:"grok,omitempty"`
+	WorkBuddy       bool   `json:"workbuddy,omitempty"`
 	Antigravity     bool   `json:"antigravity,omitempty"`
 	OpenCode        bool   `json:"opencode,omitempty"`
 	Pi              bool   `json:"pi,omitempty"`
@@ -91,6 +98,7 @@ type Apply struct {
 	ClaudePath      string `json:"claude_path,omitempty"`
 	CodexPath       string `json:"codex_path,omitempty"`
 	GrokPath        string `json:"grok_path,omitempty"`
+	WorkBuddyPath   string `json:"workbuddy_path,omitempty"`
 	AntigravityPath string `json:"antigravity_path,omitempty"`
 	// Selective is set when the user picked programs. Desktop then follows
 	// Desktop instead of Claude. Older profiles leave this false.

@@ -41,7 +41,7 @@ func Catalog() []Info {
 		{ID: OpenCode, Title: "OpenCode", ModelKind: "chat", Writable: true, Note: "Local shared config: " + userPathNote(`.config/opencode/opencode.json(c)`)},
 		{ID: Pi, Title: "Pi Coding CLI", ModelKind: "chat", Writable: true, Note: userPathNote(`.pi/agent/`)},
 		{ID: Grok, Title: "Grok Build", ModelKind: "grok", Writable: true, Note: grokNote()},
-		{ID: WorkBuddy, Title: "WorkBuddy", ModelKind: "chat", Writable: false, Note: workbuddyNote()},
+		{ID: WorkBuddy, Title: "WorkBuddy", ModelKind: "chat", Writable: true, Note: workbuddyNote()},
 	}
 }
 
@@ -54,9 +54,9 @@ func userPathNote(path string) string {
 
 func workbuddyNote() string {
 	if runtime.GOOS == "windows" {
-		return `Skill-only: installs the image Skill to %USERPROFILE%\.workbuddy\skills; does not configure models`
+		return `%USERPROFILE%\.workbuddy\models.json`
 	}
-	return "Skill-only: installs the image Skill to ~/.workbuddy/skills; does not configure models"
+	return "~/.workbuddy/models.json"
 }
 
 func claudeCodeNote() string {

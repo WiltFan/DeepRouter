@@ -51,15 +51,15 @@ func TestParseSelection(t *testing.T) {
 
 func TestWorkBuddy(t *testing.T) {
 	info, ok := ByID("workbuddy")
-	if !ok || info.ID != WorkBuddy || info.Writable || info.Title != "WorkBuddy" {
+	if !ok || info.ID != WorkBuddy || !info.Writable || info.Title != "WorkBuddy" {
 		t.Fatalf("%+v %v", info, ok)
 	}
 	got, err := ParseSelection("workbuddy", false)
 	if err != nil || len(got) != 1 || got[0] != WorkBuddy {
 		t.Fatalf("%v %v", got, err)
 	}
-	if got := WritableOnly([]ID{Codex, WorkBuddy, Pi}); len(got) != 2 || got[0] != Codex || got[1] != Pi {
-		t.Fatalf("WritableOnly kept WorkBuddy: %v", got)
+	if got := WritableOnly([]ID{Codex, WorkBuddy, Pi}); len(got) != 3 || got[0] != Codex || got[1] != WorkBuddy || got[2] != Pi {
+		t.Fatalf("WritableOnly dropped WorkBuddy: %v", got)
 	}
 	cmd, how, docs := installHelp(WorkBuddy, "linux")
 	if cmd != "" || len(how) != 1 || docs != "" || strings.Contains(how[0], "http") {
@@ -101,6 +101,9 @@ func TestCodexPickerLine(t *testing.T) {
 		if cat[i].ID != id {
 			t.Fatalf("option %d is %s", i+1, cat[i].ID)
 		}
+	}
+	if info, _ := ByID(WorkBuddy); !info.Writable {
+		t.Fatal("WorkBuddy must be writable")
 	}
 }
 
