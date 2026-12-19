@@ -199,7 +199,7 @@ deeprouter test
 
 每个平台的令牌是分开的。在终端里运行 `setup` 而没有令牌时，会问一次并写明站点，例如 `请输入 WolfAI 的令牌（在 wolfai.top 创建）：`，英文是 `Enter the WolfAI token (create one at wolfai.top): `。别的平台保存的 key 不会拿来复用。`DEEPROUTER_API_KEY` 只代表 DeepRouter 的令牌。LinkMesh 是独立网关：配置时通过 `/v1/models` 检查令牌，不调用 new-api 的 `/api/status`。
 
-LinkMesh（`https://www.linkmesh.org`）跑的是 sub2api，不是 new-api。不带 key 时，`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages` 返回 401 `API_KEY_REQUIRED`，`POST /v1beta/models/{model}:generateContent` 返回 Gemini 格式的 401。`POST /v1/models/{model}:generateContent` 是 404，所以 Gemini 的基址是站点根，由 CLI 自己访问 `/v1beta`。Codex 写入 `wire_api = "responses"`，`base_url` 为 `https://www.linkmesh.org/v1`。Claude Code 和 Claude Desktop 使用不带 `/v1` 的 `https://www.linkmesh.org`。Grok Build 走 chat completions。这五个程序都会配置。某个程序对应的路由不存在时会跳过，并提示，例如 `LinkMesh does not expose POST /v1/messages, so Claude Code is skipped.`（中文向导是 `LinkMesh 不提供 POST /v1/messages，已跳过 Claude Code。`）。
+LinkMesh（`https://www.linkmesh.org`）跑的是 sub2api，不是 new-api。不带 key 时，`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages` 返回 401 `API_KEY_REQUIRED`，`POST /v1beta/models/{model}:generateContent` 返回 Gemini 格式的 401。`POST /v1/models/{model}:generateContent` 是 404，所以 Antigravity CLI（`agy`）使用站点根地址，自行访问 `/v1beta`。Codex 写入 `wire_api = "responses"`，`base_url` 为 `https://www.linkmesh.org/v1`。Claude Code 和 Claude Desktop 使用不带 `/v1` 的 `https://www.linkmesh.org`。Grok Build 走 chat completions。这五个程序都会配置。某个程序对应的路由不存在时会跳过，并提示，例如 `LinkMesh does not expose POST /v1/messages, so Claude Code is skipped.`（中文向导是 `LinkMesh 不提供 POST /v1/messages，已跳过 Claude Code。`）。
 
 不带 `--apps` 的 `setup` 写入该平台的默认程序：网关、OpenAI 和 xAI 是 Codex / ChatGPT，Anthropic 是 Claude Code 和 Claude Desktop，Google Gemini 是 Antigravity CLI。向导的程序问题在平台之前，直接回车始终只选 Codex / ChatGPT。`--apps` 只写列出的程序，`--claude-only` 写 Claude Code 和 Claude Desktop。`--claude-only` 和 `--codex-only` 不能和 `--apps` 一起用。`setup` 不改 shell 启动文件，Antigravity CLI 除外。没传某个程序的模型标志时不写模型，和传 `default` 一样。Codex / ChatGPT 这时会保留已有的根表 `model` 行；明确传入模型 id 才会替换它。结束提示只有在这次确实改了 shell 启动文件时，才会说它不读取启动文件。npm 全局命令已经装好但不在 `PATH` 里时，提示会说明怎样把目录加进 `PATH`，并给出完整路径。
 
@@ -244,7 +244,7 @@ deeprouter setup \
 | 标志 | 作用 |
 | --- | --- |
 | `--provider NAME` | `deeprouter`（默认，`https://deeprouter.top`）、`wolfai`（`https://wolfai.top`）、`linkmesh`（`https://www.linkmesh.org`）、`openai`（`https://api.openai.com`）、`anthropic`（`https://api.anthropic.com`）、`gemini`（`https://generativelanguage.googleapis.com`）或 `xai`（`https://api.x.ai`）。`DEEPROUTER_PROVIDER` 选的是同一组平台。`--base-url` 只覆盖地址，平台 id 不变。Codex 写入 `model_provider = "<id>"` 和 `[model_providers.<id>]`。Grok Build 写入 `[model.<id>]`。再次配置会删掉上一次的托管段（`deeprouter`、`wolfai`、`linkmesh`、`openai-api`、`anthropic`、`gemini`、`xai` 或 `custom`），其它表不动。`[model_providers.openai]` 不在这些段里。四个官方名称会确认令牌，不提供模型列表，并且只提供给协议匹配的客户端。`--skip-verify` 在这次检查连不上时仍然写入。令牌被拒绝时仍然不写入，包括服务商用 HTTP 400 表示密钥无效。`install.sh` 和 `install.ps1` 会把 `--provider` 和 `DEEPROUTER_PROVIDER` 传给后面的配置 |
-| `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`、`workbuddy`，逗号或空格分隔。旧的 `gemini`（Gemini CLI）id 已移除，传入会报错并指引改用 `antigravity` |
+| `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`、`workbuddy`，逗号或空格分隔。旧程序 ID `gemini` 和 `gemini-cli` 已移除，传入会报错并指引改用 `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | 各程序共用的 key。某个程序没单独给 key 时用它 |
 | `--claude-code-key`、`--claude-desktop-key`、`--codex-key`、`--grok-key`、`--antigravity-key` | 只写入对应程序。省略时用共用 key |
 | `--workbuddy-model ID` | `setup --apps workbuddy` 必填。请指定具体模型 ID，不能传 `default`。与向导不同，`setup` 只配置 WorkBuddy 时不检查令牌 |
@@ -416,11 +416,11 @@ api_backend = "chat_completions"
 
 向导把自定义模型写入 `~/.workbuddy/models.json`（Windows：`%USERPROFILE%\.workbuddy\models.json`）。如果 `~/.codebuddy/models.json` 已存在，也会同步更新该目录。已有模型和未知字段会保留。模型 URL 会规范为完整的 `POST /v1/chat/completions` 地址：可填写网关源站、以 `/v1` 结尾的基址或完整接口路径，尾部斜杠会自动处理。保存后重启 WorkBuddy，并在 Custom 分组中手动选择新模型；保存配置不会自动切换当前选择。
 
-### Gemini CLI 配置：迁移到 Antigravity CLI（agy）
+### Antigravity CLI（agy）配置
 
-如需接入 [Gemini API](https://deeprouter.top/gemini)，请在程序列表中选 `4`（Antigravity CLI）。向导配置的是 `agy`，不再配置旧版 Gemini CLI。
+在程序列表中选 `4`（Antigravity CLI），即可让 `agy` 通过 Gemini 原生协议接入 [Gemini API](https://deeprouter.top/gemini)。
 
-Antigravity CLI（`agy`）是 Gemini CLI 的官方继任者。旧的 `gemini` / `gemini-cli` 程序 id、`--gemini-model` 和 `--gemini-key` 已移除，使用时会报错并指引改用 `antigravity`（别名 `agy`）、`--antigravity-model` 和 `--antigravity-key`。`--provider gemini` 预设（Google 官方接口）和 Gemini 模型名不受影响。
+不再支持 Gemini CLI。旧程序 ID `gemini` 和 `gemini-cli` 以及参数 `--gemini-model` 和 `--gemini-key` 已移除，使用时会报错并指引改用 `antigravity`（别名 `agy`）、`--antigravity-model` 和 `--antigravity-key`。`--provider gemini` 预设（Google 官方接口）和 Gemini 模型名不受影响。
 
 `agy` 走 Gemini 的 `generateContent` 接口：把 `GOOGLE_GEMINI_BASE_URL` 当作网关根地址，自己再拼接 `/v1beta/models/{model}:generateContent`。这里写入的基址就是网关源站，例如 `https://deeprouter.top`，不带 `/v1`，也不带 `/v1beta`。鉴权用 `GEMINI_API_KEY`（请求头 `x-goog-api-key`）。
 
@@ -481,7 +481,7 @@ deeprouter skill install --force                  # 替换内容不同的文件�
 | `claude-code` | Claude Code 命令行 | `~/.claude/skills/image-generate`；设置了 `CLAUDE_CONFIG_DIR` 时是 `$CLAUDE_CONFIG_DIR/skills/image-generate` | `DIR/.claude/skills/image-generate` | 是 |
 | `claude-desktop` | Claude Desktop，只用于 Code 标签页的本地会话 | `~/.claude/skills/image-generate`（不受 `CLAUDE_CONFIG_DIR` 影响） | `DIR/.claude/skills/image-generate` | 否 |
 | `grok` | Grok Build（`grok` 命令行 / TUI） | `~/.grok/skills/image-generate`；同时选了 `codex` 时改用共用的 `~/.agents/skills/image-generate` | `DIR/.grok/skills/image-generate` | 否 |
-| `antigravity`（别名 `agy`） | Antigravity CLI（`agy`），Gemini CLI 的继任者 | `~/.gemini/config/skills/image-generate` | `DIR/.gemini/config/skills/image-generate` | 否 |
+| `antigravity`（别名 `agy`） | Antigravity CLI（`agy`） | `~/.gemini/config/skills/image-generate` | `DIR/.gemini/config/skills/image-generate` | 否 |
 | `opencode` | OpenCode 本地 Skill | `~/.config/opencode/skills/image-generate`（支持 `XDG_CONFIG_HOME`、`OPENCODE_CONFIG_DIR`） | `DIR/.opencode/skills/image-generate` | 否 |
 | `pi` | Pi Coding CLI | `~/.pi/agent/skills/image-generate`（支持 `PI_CODING_AGENT_DIR`） | `DIR/.pi/skills/image-generate`（需信任项目） | 否 |
 | `workbuddy` | WorkBuddy 桌面版（本地加载未验） | `~/.workbuddy/skills/image-generate` | `DIR/.workbuddy/skills/image-generate` | 否 |
