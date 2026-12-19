@@ -1,14 +1,14 @@
 [English](README.md) | **简体中文**
 
-# deeprouter
+# deeprouter：一条命令配好 Claude Code 和 Codex
 
-一条命令，把兼容 OpenAI 与 Anthropic 的 API 网关接到你选定的编程工具上。
+`deeprouter` 是开源的第三方 API 接入工具，支持 Claude Code 一键配置和 Codex 一键配置。运行 `deeprouter`，在向导里输入 `1,2` 同时选中两者，再选择兼容 OpenAI 和 Anthropic 接口的 API 中转站，按提示填写令牌即可。
 
-本仓库是开源一键配置工具，用来把 Codex / ChatGPT 桌面端、Claude Code、Claude Desktop、Antigravity CLI（`agy`，Gemini CLI 的官方继任者）、OpenCode CLI / Desktop、Pi Coding CLI、Grok Build 和 WorkBuddy 接到兼容的 API 网关。配置菜单还提供可选的生图Skill，单独设置生图地址、令牌和模型。
+支持的宿主：Codex（与 ChatGPT 桌面版共用配置）、Claude Code、Claude Desktop、Antigravity CLI（`agy`）、OpenCode CLI / Desktop、Pi Coding CLI、Grok Build 和 WorkBuddy。菜单还提供可选的生图 Skill，生图地址、令牌和模型可单独设置。
 
 要用 DeepRouter（deeprouter.top）把 Claude Code、Codex、GPT 等接入同一个密钥：先到 [DeepRouter 官网](https://deeprouter.top/) 创建密钥（填你自己的），再按下文安装并运行 `deeprouter`，向导里选择 DeepRouter 即可。常见问题见 [FAQ](https://deeprouter.top/faq)。
 
-![终端演示：安装 v0.3.8，配置 Codex / ChatGPT，连通性测试通过](docs/deeprouter-v0.3.8-zh.gif)
+![旧版终端演示（v0.3.8）：安装并配置 Codex / ChatGPT](docs/deeprouter-v0.3.8-zh.gif)
 
 ## 安装
 
@@ -136,7 +136,7 @@ DeepRouter
 1) Codex / ChatGPT         Codex CLI 和 ChatGPT 桌面版共用 ~/.codex/config.toml
 2) Claude Code             ~/.claude/settings.json
 3) Claude Desktop          聊天、Cowork 和 Code 标签（configLibrary）
-4) Antigravity CLI        ~/.gemini/antigravity-cli/settings.json
+4) Antigravity CLI         ~/.gemini/antigravity-cli/settings.json
 5) OpenCode CLI / Desktop  本地共用配置：~/.config/opencode/opencode.json(c)
 6) Pi Coding CLI           ~/.pi/agent/
 7) Grok Build              ~/.grok/config.toml
@@ -156,11 +156,11 @@ DeepRouter
 标准输入不是终端时（`deeprouter </dev/null`，或者管道），不显示菜单，向导也不会把输入当作回答。它打印 `请在终端中运行 deeprouter。`（英文是 `Run deeprouter in a terminal.`），并建议设置 `DEEPROUTER_API_KEY` 或使用 `deeprouter setup --api-key-stdin`。不发请求，不写文件，退出码是 2。
 
 1. 先选择要配置的程序，可以多选。提示里有 `多选示例：1,2（英文逗号、中文逗号、顿号或空格都可以分隔）` 和 `程序 [1]:`（英文是 `Example: 1,2` 和 `Programs [1]:`）。直接回车只选 Codex / ChatGPT。分隔符可以是逗号、空格、全角逗号 `，`、顿号 `、` 或全角空格。Codex CLI 和 ChatGPT 桌面应用共用 `~/.codex/config.toml`，所以列表里只有一项。选出来的结果里一个可配置程序都没有时，会重新问。配置完成后（安装 Skill 时也一样），向导会分别报告所选客户端的 CLI 和桌面版检测结果，并在未检测到时提供官方安装方式。CLI 检测使用 `PATH` 和常用 bin 目录。
-2. 再选择这些程序使用的平台。提示是 `平台 [1]:`（英文是 `Platform [1]:`）。DeepRouter（`https://deeprouter.top`）、WolfAI（`https://wolfai.top`）和 LinkMesh（`https://www.linkmesh.org`）始终列出，因为这三家支持所有客户端。官方接口只在每个选中的程序都能使用时才出现：OpenAI（`https://api.openai.com`）用于 Codex / ChatGPT、OpenCode 和 Pi，Anthropic/Claude（`https://api.anthropic.com`）用于 Claude Code、Claude Desktop、OpenCode 和 Pi，Google Gemini（`https://generativelanguage.googleapis.com`）用于 Antigravity CLI、OpenCode 和 Pi，xAI Grok（`https://api.x.ai`）用于 Codex / ChatGPT、OpenCode、Pi 和 Grok Build。同时选了 Codex 和 Claude 时，列表里就只剩这三家网关。自定义网关地址始终在最后。直接回车选择 DeepRouter。`DEEPROUTER_PROVIDER=wolfai`（或 `linkmesh`、`openai`、`anthropic`、`gemini`、`xai`）会在该平台出现在列表里时把它标成默认项，否则回车仍是 DeepRouter。OpenAI 和 xAI 写入 Codex 时使用 `wire_api = "responses"`，`base_url` 带 `/v1`。Anthropic/Claude 的 `ANTHROPIC_BASE_URL` 是源站，不带 `/v1`。Google Gemini 的 `GOOGLE_GEMINI_BASE_URL` 是源站，CLI 自己补 `/v1beta`。这些预设会先确认令牌，不获取模型列表，原有客户端继续用其默认模型，除非 setup 指定了模型。OpenCode 和 Pi 需要填写具体模型 ID。Codex 已有的模型行会保留，并说明保留的是哪一个。
-3. 只有自定义平台才问网关地址。提示是 `网关地址（直接回车使用 https://deeprouter.top，或填写其他兼容接口）：`。任何兼容的接口地址都可以。格式不对会要求重填。从这个地址拉不到模型列表时，会再问一次地址（`网关地址（直接回车重试 …）：`）。其它平台，包括官方直连，都跳过这一问，直接用该平台的地址。
+2. 再选择这些程序使用的平台。提示是 `平台 [1]:`（英文是 `Platform [1]:`）。DeepRouter（`https://deeprouter.top`）、WolfAI（`https://wolfai.top`）和 LinkMesh（`https://www.linkmesh.org`）始终列出，因为这三家支持所有客户端。官方接口只在每个选中的程序都能使用时才出现：OpenAI（`https://api.openai.com`）用于 Codex / ChatGPT、OpenCode、Pi 和 WorkBuddy，Anthropic/Claude（`https://api.anthropic.com`）用于 Claude Code、Claude Desktop、OpenCode 和 Pi，Google Gemini（`https://generativelanguage.googleapis.com`）用于 Antigravity CLI、OpenCode 和 Pi，xAI Grok（`https://api.x.ai`）用于 Codex / ChatGPT、OpenCode、Pi、Grok Build 和 WorkBuddy。同时选择 Codex 和 Claude 时，不显示官方预设。自定义网关地址始终在最后。直接回车选择 DeepRouter。`DEEPROUTER_PROVIDER=wolfai`（或 `linkmesh`、`openai`、`anthropic`、`gemini`、`xai`）会在该平台出现在列表里时把它标成默认项，否则回车仍是 DeepRouter。OpenAI 和 xAI 写入 Codex 时使用 `wire_api = "responses"`，`base_url` 带 `/v1`。Anthropic/Claude 的 `ANTHROPIC_BASE_URL` 是源站，不带 `/v1`。Google Gemini 的 `GOOGLE_GEMINI_BASE_URL` 是源站，CLI 自己补 `/v1beta`。官方预设向服务商的模型列表接口发送 GET 请求来确认令牌，但不展示返回的模型供选择。OpenCode、Pi 和 WorkBuddy 需要填写具体模型 ID。Codex 已有的模型行会保留，并说明保留的是哪一个。
+3. 只有自定义平台才问网关地址。提示是 `网关地址（直接回车使用 https://deeprouter.top，或填写其他兼容接口）：`。任何兼容的接口地址都可以。格式不对会要求重填。首次获取模型列表失败且不是因为令牌被拒绝时，向导会再问一次地址（`网关地址（直接回车重试 …）：`）。OpenCode 和 Pi 则允许直接输入模型 ID。其它平台，包括官方直连，都跳过这一问，直接用该平台的地址。
 4. **对每一个选中的程序单独**询问令牌和模型。提示会写明平台，例如 `请输入 WolfAI 的令牌（在 wolfai.top 创建），用于 Codex / ChatGPT：`（英文是 `Enter the WolfAI token (create one at wolfai.top) for Codex / ChatGPT: `）。自定义网关则写明地址：`请输入该网关的令牌（https://gateway.example.com），用于 Codex / ChatGPT：`。别的平台保存的令牌不会被拿来用。同一平台已有令牌时，会在方括号里显示，例如 `……，用于 Codex / ChatGPT [sk-****Mc04]：`，直接回车保留，并打印 `已保留（sk-****abcd，51 个字符）`。输入时每个字符回显一个 `*`。提交后打印 `已输入（sk-****abcd，51 个字符）`。后面的程序如果还没有自己的令牌，提示是 `Claude Code 令牌（直接回车沿用 sk-****Mc04）：`，回车沿用上一个程序刚确定的令牌，并打印 `已沿用（sk-****abcd，51 个字符）`。什么都不输入就回车时，打印 `令牌不能为空，请重新输入。`，再问一次。
 
-   向导通过拉取模型列表检查令牌。网关返回 401 或 403 时，会显示原因并请你重新输入令牌。匹配的模型按版本从新到旧排列，列表中的每一项都可以选择。
+   向导通过拉取模型列表检查网关令牌。向导和 `setup` 都不会逐个向模型发送 POST 请求，也不会给模型标注“已通过测试”。网关返回 401 或 403 时，会显示原因并请你重新输入令牌。匹配的模型按版本从新到旧排列，列表中的每一项都可以选择。
 
    ```text
    Codex / ChatGPT 模型（直接回车不指定模型，使用客户端默认）：
@@ -174,9 +174,9 @@ DeepRouter
 
    使用网关时，Grok Build 必须指定模型。回车选择列表中最新的 Grok 模型，未列出时请手动输入 id。`deeprouter setup --apps grok` 省略 `--grok-model` 时选择最新的 Grok 模型，未列出时以退出码 1 结束。不能传 `default`。官方预设省略该参数时不写模型。
 
-   OpenCode 和 Pi 的模型选择见下方专节。其他客户端使用官方预设时跳过模型选择。令牌被拒绝时会重新询问，包括 HTTP 401、403，以及服务商返回的密钥无效（Gemini 的 HTTP 400 `API_KEY_INVALID`、xAI 的 HTTP 400 incorrect API key）。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）才会说明需要海外网络；服务器有响应时不是网络问题。Codex / ChatGPT 已经有模型时，第 1 项是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`。第 1 项、直接回车或输入 `default` 都不写新的模型。Codex / ChatGPT 会保留已有的根表 `model` 行；除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型。也可以直接输入列表里的 id。其它输入，例如 `n`、`yes` 或超出列表的序号，会打印 `这不是模型 id。请输入列表中的编号或 id，或直接回车。`（或 `模型 99 超出范围。……`），再问一次。网关没有列出这个家族的模型时，回车不指定模型，也可以输入一个 id。图片、视频、音频、向量、语音和审核模型不会出现，包括 id 里含 image、nano-banana、dall-e、sora、veo、imagen、embedding、tts、whisper、audio、realtime、moderation、flare、sunburst 的项。网关如果在模型对象上给了类型或能力字段，以那个字段为准。某个家族被滤空时，退回这个家族滤前的列表。同一个令牌只拉一次模型列表。
+   OpenCode 和 Pi 的模型选择见下方专节。WorkBuddy 也会提示输入模型 ID。其余客户端使用官方预设时跳过模型选择。令牌被拒绝时会重新询问，包括 HTTP 401、403，以及服务商返回的密钥无效（Gemini 的 HTTP 400 `API_KEY_INVALID`、xAI 的 HTTP 400 incorrect API key）。`--skip-verify` 不能放过被拒绝的令牌。连不上（没有响应或超时）才会说明需要海外网络；服务器有响应时不是网络问题。使用网关时，若 Codex / ChatGPT 已经有模型，第 1 项是 `保留已有模型 gpt-5`，回车保留这一行。没有已有模型时，第 1 项是 `不指定模型（使用客户端默认）`。第 1 项、直接回车或输入 `default` 都不写新的模型。Codex / ChatGPT 会保留已有的根表 `model` 行；Claude Code、Claude Desktop 和 Antigravity CLI 的处理方式见下方模型标志说明。也可以直接输入列表里的 id。其它输入，例如 `n`、`yes` 或超出列表的序号，会打印 `这不是模型 id。请输入列表中的编号或 id，或直接回车。`（或 `模型 99 超出范围。……`），再问一次。对于允许使用默认模型的客户端，网关没有列出这个家族的模型时，回车不指定模型，也可以输入一个 id。图片、视频、音频、向量、语音和审核模型不会出现，包括 id 里含 image、nano-banana、dall-e、sora、veo、imagen、embedding、tts、whisper、audio、realtime、moderation、flare、sunburst 的项。网关如果在模型对象上给了类型或能力字段，以那个字段为准。某个家族被滤空时，退回这个家族滤前的列表。同一个令牌只拉一次模型列表。
 5. 写入之前会列出将要修改的文件，并打印 `修改前会留下备份。撤销请运行：deeprouter restore`（英文是 `A backup is saved first. Undo with: deeprouter restore`）。然后直接写入，不再询问 `继续写入？[Y/n]`。`deeprouter setup` 同样先列出文件和这条撤销命令，不等待确认。终端向导不改 shell 启动文件，但 Antigravity CLI（`agy`）例外，因为它从环境变量读 key 和基址。macOS 上的图形界面本来也不会读 `~/.zshrc`。
-6. 向导保存配置。如需检查连通性，请另行运行 `deeprouter test`。
+6. 向导和 `setup` 保存配置后都不会自动检查连通性。如需检查连通性，请另行运行 `deeprouter test`。
 7. 选中的 npm CLI 如果还没安装，向导会先找 `npm`。系统里没有 `npm` 时，不问用 npm 安装，也不问 npmmirror，只说明如何安装 Node.js（自带 npm，`https://nodejs.org/`），向导仍然以退出码 0 结束。有 `npm` 时，会先打印将要执行的 `npm install -g ...`，再问 `用 npm 安装缺少的命令行工具？[y/N]`（英文是 `Install missing CLIs with npm? [y/N]`）。任何环境都默认否，只有回答 `y` 才安装。回答是之后，如果 npmjs.org 可能较慢（语言或时区像中国大陆，或者 npmjs.org 连不上），会提到 `npm config set registry https://registry.npmmirror.com`，并问 `这一次安装使用 https://registry.npmmirror.com ？[y/N]`。镜像问题也默认否，并说明这不会改已保存的 npm 配置。程序不会执行 `npm config set`。
 
 写入之前，在任何问题上按 Ctrl-D 都会取消，打印 `已取消配置，没有写入任何文件。`，退出码是 2。例外是令牌已经被拒绝之后，在重新输入令牌时按 Ctrl-D：退出码是 1，打印 `令牌被拒绝。没有写入配置。`，不再打印取消那一句。写入之前按 Ctrl-C 打印取消那一句，退出码是 130。在 npm 安装提示处按 Ctrl-C 会保留已经写入的文件。
@@ -197,7 +197,7 @@ deeprouter setup --apps grok --grok-model grok-4 --grok-key "$GROK_KEY"
 deeprouter test
 ```
 
-每个平台的令牌是分开的。在终端里运行 `setup` 而没有令牌时，会问一次并写明站点，例如 `请输入 WolfAI 的令牌（在 wolfai.top 创建）：`，英文是 `Enter the WolfAI token (create one at wolfai.top): `。别的平台保存的 key 不会拿来复用。`DEEPROUTER_API_KEY` 只代表 DeepRouter 的令牌。LinkMesh 是独立网关：连通性检查只调用 `/v1/models` 和对话接口，不调用 new-api 的 `/api/status`。
+每个平台的令牌是分开的。在终端里运行 `setup` 而没有令牌时，会问一次并写明站点，例如 `请输入 WolfAI 的令牌（在 wolfai.top 创建）：`，英文是 `Enter the WolfAI token (create one at wolfai.top): `。别的平台保存的 key 不会拿来复用。`DEEPROUTER_API_KEY` 只代表 DeepRouter 的令牌。LinkMesh 是独立网关：配置时通过 `/v1/models` 检查令牌，不调用 new-api 的 `/api/status`。
 
 LinkMesh（`https://www.linkmesh.org`）跑的是 sub2api，不是 new-api。不带 key 时，`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages` 返回 401 `API_KEY_REQUIRED`，`POST /v1beta/models/{model}:generateContent` 返回 Gemini 格式的 401。`POST /v1/models/{model}:generateContent` 是 404，所以 Gemini 的基址是站点根，由 CLI 自己访问 `/v1beta`。Codex 写入 `wire_api = "responses"`，`base_url` 为 `https://www.linkmesh.org/v1`。Claude Code 和 Claude Desktop 使用不带 `/v1` 的 `https://www.linkmesh.org`。Grok Build 走 chat completions。这五个程序都会配置。某个程序对应的路由不存在时会跳过，并提示，例如 `LinkMesh does not expose POST /v1/messages, so Claude Code is skipped.`（中文向导是 `LinkMesh 不提供 POST /v1/messages，已跳过 Claude Code。`）。
 
@@ -210,7 +210,7 @@ LinkMesh（`https://www.linkmesh.org`）跑的是 sub2api，不是 new-api。不
 | 命令 | 作用 |
 | --- | --- |
 | `setup` | 为一个 profile 写入所选程序的配置 |
-| `test` | 检查当前 profile 里保存的那些程序：先 `GET /v1/models`，再给每个程序发一次单 token 请求。Codex / ChatGPT 用 `POST /v1/responses`，Claude Code 和 Claude Desktop 用 `POST /v1/messages`，Grok Build 用 `POST /v1/chat/completions`，Antigravity CLI 用 `POST /v1beta/models/{model}:generateContent`（请求头 `x-goog-api-key`）。没有指定模型的程序，用该家族里能应答的对话模型测试，并标明 `（仅用于测试，未写入配置）`。这时不会用图片、视频、音频、向量、语音或审核 id；这类 id 被滤空才退回原列表。打印 HTTP 状态、首字节时间和总时间 |
+| `test` | 单独诊断连通性。检查 Codex 或需要选择测试模型时会请求 `GET /v1/models`。OpenCode 和 Pi 使用各自配置的协议。没有针对 WorkBuddy 的专门检查。Codex / ChatGPT 用 `POST /v1/responses`，Claude Code 和 Claude Desktop 用 `POST /v1/messages`，Grok Build 用 `POST /v1/chat/completions`，Antigravity CLI 用 `POST /v1beta/models/{model}:generateContent`（请求头 `x-goog-api-key`）。没有指定模型的程序，用该家族里能应答的对话模型测试，并标明 `（仅用于测试，未写入配置）`。这时不会用图片、视频、音频、向量、语音或审核 id；这类 id 被滤空才退回原列表。打印 HTTP 状态、首字节时间和总时间 |
 | `models` | 列出网关上的模型 id |
 | `switch` | 切换 profile，或改某一个程序的模型 |
 | `profile list\|add\|use\|remove` | 管理具名 profile。一个 profile 保存一把 API key |
@@ -247,6 +247,7 @@ deeprouter setup \
 | `--apps LIST` | `codex`、`claude-code`、`claude-desktop`、`antigravity`（别名 `agy`）、`opencode`、`pi`、`grok`、`workbuddy`，逗号或空格分隔。旧的 `gemini`（Gemini CLI）id 已移除，传入会报错并指引改用 `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | 各程序共用的 key。某个程序没单独给 key 时用它 |
 | `--claude-code-key`、`--claude-desktop-key`、`--codex-key`、`--grok-key`、`--antigravity-key` | 只写入对应程序。省略时用共用 key |
+| `--workbuddy-model ID` | `setup --apps workbuddy` 必填。请指定具体模型 ID，不能传 `default`。与向导不同，`setup` 只配置 WorkBuddy 时不检查令牌 |
 | `--claude-model`、`--claude-desktop-model`、`--codex-model`、`--grok-model`、`--antigravity-model` | 对应程序的模型 id。只校验格式。省略这个标志或传 `default` 时不写模型，但 `--grok-model` 除外：在网关上省略它会写入列表中最新的 Grok Build 模型，传 `default` 会被拒绝。Codex / ChatGPT 保留已有的根表 `model` 行，传入具体模型 id 才会替换它。除 Grok Build 外，其它程序会删掉以前写过的模型行，让程序用自己的默认模型：Claude Code 删掉 `ANTHROPIC_MODEL`。Antigravity CLI 不同：不写模型条目，也不删它设置里已有的 `customModelsConfig` 条目，`agy` 继续用自己的模型列表。Claude Desktop 删掉只有一项的 `inferenceModels`，并设置 `modelDiscoveryEnabled`；列了不止一个模型时保持不动。没传 `--claude-desktop-model` 时，`--claude-model` 也用于 Claude Desktop |
 | `--no-shell` | 为旧脚本保留。`setup` 只在配置 Antigravity CLI 时改 shell 启动文件，`--no-shell` 也不会跳过，因为 `agy` 从环境变量读 `GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL` |
 | `--claude-only` | 写 Claude Code 和 Claude Desktop，不写 Codex / ChatGPT。不能和 `--apps` 一起用 |
@@ -272,7 +273,15 @@ deeprouter switch --profile azure
 
 下面的模型 id 以你确认过的网关列表为准。只有在向导里选了模型，或传了 `--*-model` 标志时才写模型这一行；默认不写。带 `/v1` 或不带都可以作为 `--base-url`：Claude 拿到的地址没有末尾 `/v1`（客户端自己请求 `/v1/messages`），Codex / ChatGPT 和 Grok Build 拿到的地址带 `/v1`。
 
-### Claude Code
+### Claude Code 国内接入
+
+在向导里选 `2`（Claude Code），选择本地网络能访问且支持 `POST /v1/messages` 的网关，输入该网关的令牌。使用 DeepRouter 时，可参考 [Claude Code 接入指南](https://deeprouter.top/claude-code)。保存后运行 `deeprouter test` 检查连通性。
+
+#### `ANTHROPIC_BASE_URL` 配置
+
+向导会去掉网关地址末尾的 `/v1`。例如，输入 `https://deeprouter.top/v1` 时，写入的是 `https://deeprouter.top`，因为 Claude Code 会自行追加 `/v1/messages`。
+
+#### `settings.json` 配置
 
 `~/.claude/settings.json`（Windows 是 `%USERPROFILE%\.claude\settings.json`）。其它键会保留。文件模式 `0600`。这里的环境变量优先于 shell。
 
@@ -290,7 +299,7 @@ Claude Desktop 里的 Code 标签页不用这个文件接网关。
 
 ### OpenCode 和 Pi Coding CLI
 
-在向导中选择 OpenCode 或 Pi，再选择 DeepRouter、WolfAI、LinkMesh 或自定义地址，分别为每个客户端选择协议和模型。网关目录会按文本模型和所选协议筛出建议项，即使目录不可用，也可以手动输入未列出的模型 ID。OpenAI 和 xAI 官方预设提供两种 OpenAI 协议，Anthropic 和 Gemini 官方预设各自提供原生协议。
+在向导中选择 OpenCode 或 Pi，再选择网关、兼容的官方预设或自定义地址，分别为每个客户端选择协议和模型。网关目录会按文本模型和所选协议筛出建议项，即使目录不可用，也可以手动输入未列出的模型 ID。OpenAI 和 xAI 官方预设提供两种 OpenAI 协议，Anthropic 和 Gemini 官方预设各自提供原生协议。
 
 首次非交互配置用 `--apps opencode,pi` 选择程序，用 `--opencode-model ID`、`--pi-model ID` 填原始模型 ID，用 `--opencode-protocol NAME`、`--pi-protocol NAME` 分别指定协议。网关默认使用 `openai-completions`，同一平台重复配置时保留已保存的协议。`switch` 和 `profile add` 也支持模型和协议参数。自定义地址使用 `--provider custom --base-url URL`。`--opencode-key`、`--pi-key` 默认使用 setup 的令牌。模型 ID 可含上游命名空间（如 `vendor/model`），无需加上此处配置的平台前缀。Gemini 模型 ID 开头的 `models/` 会移除，由适配器组装路径。
 
@@ -343,9 +352,17 @@ Windows 使用和 macOS Claude-3p 相同的 `configLibrary` 布局（`_meta.json
 
 设置 `inferenceProvider` 会让应用进入第三方模式。除非登录时已经选了 Claude.ai，应用会以这个模式打开。本工具不设置 `disableDeploymentModeChooser`，所以 Claude.ai 登录仍然可选。如果之前选过 Claude.ai，需要在打开 Developer Mode 之后走 Developer → Configure Third-Party Inference，或者跳过 Anthropic 登录，然后退出并重新打开应用。
 
-### Codex / ChatGPT
+### Codex API 中转
+
+在向导的程序列表里直接回车，默认只配置 Codex / ChatGPT。选择支持 `POST /v1/responses` 的网关，再按提示输入令牌。使用 DeepRouter 时，可参考 [Codex 接入指南](https://deeprouter.top/codex)。
+
+#### ChatGPT 桌面版接入
 
 Codex CLI 和 ChatGPT 桌面应用共用 `~/.codex/config.toml`。`CODEX_HOME` 可以改这个目录。Windows 默认是 `%USERPROFILE%\.codex\config.toml`。应用里：Settings → Configuration → Open config.toml。列表里只有 Codex / ChatGPT 一项，写一次就同时生效。IDE 扩展也读这个文件。
+
+#### `config.toml` 配置
+
+以 DeepRouter 为例，向导会将带 `/v1` 的网关地址写入 `base_url`，并将 `wire_api` 设为 `responses`：
 
 ```toml
 model = "gpt-6.1-sol"
@@ -395,11 +412,13 @@ api_backend = "chat_completions"
 
 `GROK_MODELS_BASE_URL` 配合 `XAI_API_KEY` 也可以做环境变量方式的模型发现。图形界面或非 shell 启动看不到 shell 环境，所以不用它作为写入方式。改完配置后新开一个 Grok Build 会话，它才会重新读 `config.toml`。
 
-### WorkBuddy
+### WorkBuddy 接入
 
 向导把自定义模型写入 `~/.workbuddy/models.json`（Windows：`%USERPROFILE%\.workbuddy\models.json`）。如果 `~/.codebuddy/models.json` 已存在，也会同步更新该目录。已有模型和未知字段会保留。模型 URL 会规范为完整的 `POST /v1/chat/completions` 地址：可填写网关源站、以 `/v1` 结尾的基址或完整接口路径，尾部斜杠会自动处理。保存后重启 WorkBuddy，并在 Custom 分组中手动选择新模型；保存配置不会自动切换当前选择。
 
-### Antigravity CLI（agy）
+### Gemini CLI 配置：迁移到 Antigravity CLI（agy）
+
+如需接入 [Gemini API](https://deeprouter.top/gemini)，请在程序列表中选 `4`（Antigravity CLI）。向导配置的是 `agy`，不再配置旧版 Gemini CLI。
 
 Antigravity CLI（`agy`）是 Gemini CLI 的官方继任者。旧的 `gemini` / `gemini-cli` 程序 id、`--gemini-model` 和 `--gemini-key` 已移除，使用时会报错并指引改用 `antigravity`（别名 `agy`）、`--antigravity-model` 和 `--antigravity-key`。`--provider gemini` 预设（Google 官方接口）和 Gemini 模型名不受影响。
 
@@ -532,7 +551,20 @@ Skill 的 `scripts/deeprouter_image.py` 执行 `generate` 或 `edit` 时，按�
 
 1 和 2 的地址和菜单遵守同样的 HTTPS 规则，令牌只发送到那个地址。下载结果时仍然不带令牌（不带 `Authorization`、`Cookie`、`Referer`，不跟随跳转，只用 HTTPS），`recover` 不读取令牌，也不读取这个文件。报错信息会去掉正在使用的令牌。
 
-## 常见问题
+## 常见问题（FAQ）
+
+### Claude Code 报 401 或 429 怎么办？
+
+- **401**：通常是令牌填错或新配置未生效。重新运行 `deeprouter`，选择 Claude Code 并重新输入令牌，或检查 `~/.claude/settings.json` 中的网关地址和令牌是否匹配。
+- **429**：通常是上游限流。稍后重试，或切换到其他可用模型；如果中转站支持分组，也可以在中转站切换分组。
+
+### 没有订阅账号怎么用 Claude Code？
+
+可以选择支持 Anthropic Messages API 的第三方 API 中转站，按需充值、按量付费。创建令牌后，运行 `deeprouter`，选择 Claude Code 和对应的中转站，输入令牌即可。
+
+### API 中转站怎么选？
+
+先确认是否覆盖你要用的模型和接口，再比较价格是否透明、服务是否稳定、配置是否省事。可以从 [DeepRouter 官网](https://deeprouter.top/) 了解模型和接入方式。
 
 ### API key 放在哪？
 
@@ -564,11 +596,13 @@ key 只写进你配置的那些程序的文件，以及 profile：
 
 ### 能换一个网关吗？
 
-可以。任何提供 `GET /v1/models`，以及你要配置的程序所用路径的基址都可以：Codex / ChatGPT 是 `POST /v1/responses`，Claude Code 和 Claude Desktop 是 `POST /v1/messages`，Grok Build 是 `POST /v1/chat/completions`，Antigravity CLI 是 `POST /v1beta/models/{model}:generateContent`。向导里选 `4` 并填写地址，之后的令牌提示会写明这个地址。
+可以。任何提供 `GET /v1/models`，以及你要配置的程序所用路径的基址都可以：Codex / ChatGPT 是 `POST /v1/responses`，Claude Code 和 Claude Desktop 是 `POST /v1/messages`，Grok Build 和 WorkBuddy 是 `POST /v1/chat/completions`，Antigravity CLI 是 `POST /v1beta/models/{model}:generateContent`。OpenCode 和 Pi 使用所选协议。请在向导的平台菜单中选择最后一项 `自定义网关地址` 并填写地址，之后的令牌提示会写明这个地址。
 
 ```sh
 deeprouter setup --base-url https://gateway.example.com --api-key "$GATEWAY_KEY"
 ```
+
+系统 DNS 解析失败时，CLI 会自动通过 DNS over HTTPS（DoH）重新解析并直连返回的 IP，TLS 证书仍按原域名校验。设置了 `HTTP_PROXY`、`HTTPS_PROXY` 或 `ALL_PROXY`（含小写形式）时，不启用此兜底，以免绕过代理。
 
 `test` 会报告 HTTP 状态和一句短提示，后面跟着网关自己的说明：`401` key 不对，`403` 额度或权限，`404` 模型或路径，`429` 请求过于频繁，`503` 这个模型没有可用渠道。
 

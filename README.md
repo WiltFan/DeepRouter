@@ -1,14 +1,14 @@
 **English** | [简体中文](README.zh-CN.md)
 
-# deeprouter
+# deeprouter: one-command Claude Code setup and Codex configuration
 
-One command to point the coding tools you choose at an OpenAI- and Anthropic-compatible API gateway.
+`deeprouter` is an open-source tool for third-party API access. Run `deeprouter`, enter `1,2` to select both Codex and Claude Code, then choose an API relay that supports the OpenAI and Anthropic APIs and enter your token when prompted.
 
-This repository is an open-source, one-command setup tool that connects Codex / ChatGPT desktop, Claude Code, Claude Desktop, Antigravity CLI (`agy`, the official successor of Gemini CLI), OpenCode CLI / Desktop, Pi Coding CLI, Grok Build, and WorkBuddy to a compatible API gateway. The setup menu also offers an optional Image Skill with its own address, token, and model.
+Supported hosts: Codex (shares settings with ChatGPT desktop), Claude Code, Claude Desktop, Antigravity CLI (`agy`), OpenCode CLI / Desktop, Pi Coding CLI, Grok Build, and WorkBuddy. The setup menu also offers an optional Image Skill with its own address, token, and model.
 
 To use DeepRouter (deeprouter.top) with Claude Code, Codex, GPT, and more under a single key: first create a key on the [DeepRouter website](https://deeprouter.top/) (use your own key), then install and run `deeprouter` as described below and choose DeepRouter in the wizard. For common questions, see the [FAQ](https://deeprouter.top/faq).
 
-![Terminal demo: install v0.3.8, set up Codex / ChatGPT, connectivity test passed](docs/deeprouter-v0.3.8-en.gif)
+![Earlier demo (v0.3.8): installation and Codex / ChatGPT setup](docs/deeprouter-v0.3.8-en.gif)
 
 ## Install
 
@@ -110,7 +110,7 @@ Example: 1,2
                            ~/.codex/config.toml
 2) Claude Code             ~/.claude/settings.json
 3) Claude Desktop          Chat, Cowork, and the Code tab (configLibrary)
-4) Antigravity CLI        ~/.gemini/antigravity-cli/settings.json
+4) Antigravity CLI         ~/.gemini/antigravity-cli/settings.json
 5) OpenCode CLI / Desktop  Local shared config:
                            ~/.config/opencode/opencode.json(c)
 6) Pi Coding CLI           ~/.pi/agent/
@@ -131,11 +131,11 @@ The interface is Simplified Chinese unless the locale is clearly English: `LC_AL
 When stdin is not a terminal (`deeprouter </dev/null`, or a pipe), there is no menu and the wizard does not read the input as answers. It prints `Run deeprouter in a terminal.` (Chinese: `请在终端中运行 deeprouter。`) and tells you to set `DEEPROUTER_API_KEY` or use `deeprouter setup --api-key-stdin`. It sends no request, writes nothing, and exits with code 2.
 
 1. Choose programs. This is the first question. More than one is allowed. The prompt shows `Example: 1,2` and `Programs [1]:` (Chinese: `多选示例：1,2（英文逗号、中文逗号、顿号或空格都可以分隔）` and `程序 [1]:`). Enter selects Codex / ChatGPT. Separators are a comma, a space, a full-width comma (`，`), an ideographic comma (`、`), or a full-width space. Codex CLI and the ChatGPT desktop app share `~/.codex/config.toml`, so the list has one entry for both. A selection with no configurable program asks again. After setup or Skill installation, the wizard reports CLI discovery and, where relevant, desktop presence separately for the selected clients. It shows official install guidance when a client is not detected. The lookup uses `PATH` and standard bin directories.
-2. Choose a platform for those programs. The prompt is `Platform [1]:` (Chinese: `平台 [1]:`). DeepRouter (`https://deeprouter.top`), WolfAI (`https://wolfai.top`), and LinkMesh (`https://www.linkmesh.org`) are always listed, because each of them supports every client. An official API is listed only when every selected program can use it: OpenAI (`https://api.openai.com`) for Codex / ChatGPT, OpenCode, and Pi, Anthropic/Claude (`https://api.anthropic.com`) for Claude Code, Claude Desktop, OpenCode, and Pi, Google Gemini (`https://generativelanguage.googleapis.com`) for Antigravity CLI, OpenCode, and Pi, and xAI Grok (`https://api.x.ai`) for Codex / ChatGPT, OpenCode, Pi, and Grok Build. Selecting Codex and Claude together leaves only those three gateways. A custom base URL is always last. Enter selects DeepRouter. `DEEPROUTER_PROVIDER=wolfai` (or `linkmesh`, `openai`, `anthropic`, `gemini`, `xai`) highlights that platform when it is in the list; otherwise Enter stays on DeepRouter. OpenAI and xAI write Codex with `wire_api = "responses"` and a `base_url` that includes `/v1`. Anthropic/Claude writes `ANTHROPIC_BASE_URL` as the origin, with no `/v1`. Google Gemini writes `GOOGLE_GEMINI_BASE_URL` as the origin; the CLI appends `/v1beta`. Those presets check the token first and do not fetch a model list. Existing clients keep their default unless a setup flag names a model. OpenCode and Pi require a concrete model. An existing Codex model line is kept, and the wizard says which model that is.
-3. Gateway URL, for the custom platform only. The prompt is `Gateway URL (Enter for https://deeprouter.top, or any compatible endpoint):` (Chinese: `网关地址（直接回车使用 https://deeprouter.top，或填写其他兼容接口）：`). Any compatible endpoint is accepted. A bad URL asks again. When the model list cannot be loaded from that URL, the wizard asks for the URL again (`Gateway URL (Enter to try … again):`). Every preset, including the official APIs, skips this question and uses that platform's URL.
+2. Choose a platform for those programs. The prompt is `Platform [1]:` (Chinese: `平台 [1]:`). DeepRouter (`https://deeprouter.top`), WolfAI (`https://wolfai.top`), and LinkMesh (`https://www.linkmesh.org`) are always listed, because each of them supports every client. An official API is listed only when every selected program can use it: OpenAI (`https://api.openai.com`) for Codex / ChatGPT, OpenCode, Pi, and WorkBuddy; Anthropic/Claude (`https://api.anthropic.com`) for Claude Code, Claude Desktop, OpenCode, and Pi; Google Gemini (`https://generativelanguage.googleapis.com`) for Antigravity CLI, OpenCode, and Pi; and xAI Grok (`https://api.x.ai`) for Codex / ChatGPT, OpenCode, Pi, Grok Build, and WorkBuddy. Selecting Codex and Claude together hides all official presets. A custom base URL is always last. Enter selects DeepRouter. `DEEPROUTER_PROVIDER=wolfai` (or `linkmesh`, `openai`, `anthropic`, `gemini`, `xai`) highlights that platform when it is in the list; otherwise Enter stays on DeepRouter. OpenAI and xAI write Codex with `wire_api = "responses"` and a `base_url` that includes `/v1`. Anthropic/Claude writes `ANTHROPIC_BASE_URL` as the origin, with no `/v1`. Google Gemini writes `GOOGLE_GEMINI_BASE_URL` as the origin; the CLI appends `/v1beta`. Official presets check the token with a GET request to the provider’s models endpoint but do not offer the returned models for selection. OpenCode, Pi, and WorkBuddy require a specific model ID. An existing Codex model line is kept, and the wizard says which model that is.
+3. Gateway URL, for the custom platform only. The prompt is `Gateway URL (Enter for https://deeprouter.top, or any compatible endpoint):` (Chinese: `网关地址（直接回车使用 https://deeprouter.top，或填写其他兼容接口）：`). Any compatible endpoint is accepted. A bad URL asks again. If the first list request fails for a reason other than token rejection, the wizard asks for the URL again (`Gateway URL (Enter to try … again):`). OpenCode and Pi instead allow manual model entry. Every preset, including the official APIs, skips this question and uses that platform's URL.
 4. **Each selected program** gets its own token and model questions. The prompt names the platform, for example `Enter the WolfAI token (create one at wolfai.top) for Codex / ChatGPT: ` (Chinese: `请输入 WolfAI 的令牌（在 wolfai.top 创建），用于 Codex / ChatGPT：`). A custom gateway names its URL instead: `Enter the gateway token (https://gateway.example.com) for Codex / ChatGPT: ` (Chinese: `请输入该网关的令牌（https://gateway.example.com），用于 Codex / ChatGPT：`). A key saved for another platform is not offered. An existing key for this same platform is shown in brackets, as in `… for Codex / ChatGPT [sk-****Mc04]: `, and Enter keeps it (`Kept (sk-****abcd, 51 chars)`). Each typed character echoes as `*`. After submit the wizard prints `Entered (sk-****abcd, 51 chars)`. A later program with no saved key asks `Claude Code token (Enter to reuse sk-****Mc04): ` (Chinese: `Claude Code 令牌（直接回车沿用 sk-****Mc04）：`); Enter uses the token chosen for the previous program and prints `Reused (sk-****abcd, 51 chars)`. An empty answer prints `The token is empty. Enter it again.` (Chinese: `令牌不能为空，请重新输入。`) and asks again.
 
-   The wizard checks the token by fetching the model list. A 401 or 403 shows the gateway’s reason and asks for the token again. The wizard lists matching models newest first. Every entry is selectable.
+   The wizard checks gateway tokens by fetching the model list. Neither the wizard nor `setup` sends per-model POST requests or marks models as tested. A 401 or 403 shows the gateway’s reason and asks for the token again. The wizard lists matching models newest first. Every entry is selectable.
 
    ```text
    Codex / ChatGPT model (Enter does not set a model; the client keeps its own default):
@@ -149,9 +149,9 @@ When stdin is not a terminal (`deeprouter </dev/null`, or a pipe), there is no m
 
    Grok Build requires a specific model on gateways. Enter selects the newest listed Grok model. If none are listed, type an id. `setup --apps grok` without `--grok-model` uses the newest listed Grok model or exits 1 if none are listed. `default` is rejected. Official presets leave the model unset when omitted.
 
-   OpenCode and Pi use the model flow documented in their section below. For the other clients, official presets skip the model question and check the token first. A refused token asks again and writes nothing. That includes HTTP 401, HTTP 403, and a provider response that says the key is invalid, such as Gemini HTTP 400 `API_KEY_INVALID` or xAI HTTP 400 incorrect API key. `--skip-verify` does not accept a refused token. If the official API cannot be reached (no response, or a timeout), the wizard warns that these sites need a reachable network (from mainland China, usually a network outside China) and asks `Continue and write the config without checking the token? [y/N]` (Chinese: `不检查令牌，继续写入配置？[y/N]`). A response from the server is not that case, and the overseas-network hint is not shown. No writes nothing and exits 1, and says to check the network or proxy and run setup again. A run without a terminal is the one that mentions `--skip-verify`. When an existing Codex model line is kept, the wizard says that model is kept. Otherwise it prints that the client keeps its own default. When Codex / ChatGPT already has a root `model` line, option 1 is `Keep the existing model gpt-5` (Chinese: `保留已有模型 gpt-5`) and Enter keeps that line. Otherwise option 1 is `Do not set a model (use the client default)` (Chinese: `不指定模型（使用客户端默认）`). Option 1, Enter, or the word `default` writes no model. For Codex / ChatGPT that leaves an existing root `model` line unchanged. For the other programs except Grok Build it removes a model line written earlier, so the program uses its own default. A listed id can also be typed. Anything else, such as `n`, `yes`, or a number outside the list, prints `That is not a model id. Enter a listed number, a listed id, or press Enter.` (or `Model 99 is out of range. …`) and asks again. When the gateway lists no model of that family, Enter leaves the model unset and a typed id is accepted. Image, video, audio, embedding, speech, and moderation models are omitted, including ids containing image, nano-banana, dall-e, sora, veo, imagen, embedding, tts, whisper, audio, realtime, moderation, flare, or sunburst. Type or capability fields on the model object win over the id. If a family is filtered down to nothing, the picker falls back to that family's unfiltered list. One key fetches the model list once.
+   OpenCode and Pi use the model flow documented in their section below. WorkBuddy also prompts for a model ID. For the remaining clients, official presets check the token and skip the model question. A refused token asks again and writes nothing. That includes HTTP 401, HTTP 403, and a provider response that says the key is invalid, such as Gemini HTTP 400 `API_KEY_INVALID` or xAI HTTP 400 incorrect API key. `--skip-verify` does not accept a refused token. If the official API cannot be reached (no response, or a timeout), the wizard warns that these sites need a reachable network (from mainland China, usually a network outside China) and asks `Continue and write the config without checking the token? [y/N]` (Chinese: `不检查令牌，继续写入配置？[y/N]`). A response from the server is not that case, and the overseas-network hint is not shown. No writes nothing and exits 1, and says to check the network or proxy and run setup again. A run without a terminal is the one that mentions `--skip-verify`. When an existing Codex model line is kept, the wizard says that model is kept. Otherwise it prints that the client keeps its own default. On gateways, when Codex / ChatGPT already has a root `model` line, option 1 is `Keep the existing model gpt-5` (Chinese: `保留已有模型 gpt-5`) and Enter keeps that line. Otherwise option 1 is `Do not set a model (use the client default)` (Chinese: `不指定模型（使用客户端默认）`). Option 1, Enter, or the word `default` writes no model. For Codex / ChatGPT that leaves an existing root `model` line unchanged. For Claude Code, Claude Desktop, and Antigravity CLI, see the model flag details below. A listed id can also be typed. Anything else, such as `n`, `yes`, or a number outside the list, prints `That is not a model id. Enter a listed number, a listed id, or press Enter.` (or `Model 99 is out of range. …`) and asks again. For clients that allow a default, when the gateway lists no model of that family, Enter leaves the model unset and a typed id is accepted. Image, video, audio, embedding, speech, and moderation models are omitted, including ids containing image, nano-banana, dall-e, sora, veo, imagen, embedding, tts, whisper, audio, realtime, moderation, flare, or sunburst. Type or capability fields on the model object win over the id. If a family is filtered down to nothing, the picker falls back to that family's unfiltered list. One key fetches the model list once.
 5. Before anything is written, the wizard lists the files it will change and prints `A backup is saved first. Undo with: deeprouter restore` (Chinese: `修改前会留下备份。撤销请运行：deeprouter restore`). It then writes. There is no `Continue? [Y/n]` question. `deeprouter setup` does the same: it prints the file list and the restore command, and writes without asking. The terminal wizard does not edit the shell startup file, except for Antigravity CLI (`agy`), which reads its key and base URL from the environment. GUI apps on macOS do not read `~/.zshrc`.
-6. The wizard saves the configuration. Run `deeprouter test` separately to check connectivity.
+6. Neither the wizard nor `setup` checks connectivity automatically after saving. Run `deeprouter test` separately to check connectivity.
 7. If an npm CLI among the selected programs is missing, the wizard looks for `npm` first. When `npm` is not on `PATH`, it does not ask about installing with npm or about npmmirror. It prints how to install Node.js, which includes npm (`https://nodejs.org/`), and the wizard still exits 0. When `npm` is present, it asks `Install missing CLIs with npm? [y/N]` (Chinese: `用 npm 安装缺少的命令行工具？`). Anything other than `y` installs nothing. After a yes, when npmjs.org may be slow (a mainland-China locale or time zone, or npmjs.org not answering), the wizard mentions `npm config set registry https://registry.npmmirror.com` and asks `Use https://registry.npmmirror.com for this install only?`. Both questions default to no (`[y/N]`), including in a mainland-China locale. Before the install question, the wizard prints the exact `npm install -g` command. A yes to the mirror question adds `--registry` for that one install and says that this does not change the saved npm config. The wizard never runs `npm config set`.
 
 Ctrl-D at any question before the write cancels with `Setup cancelled. Nothing was written.` and exit code 2. Ctrl-D on the token question after that token was already rejected is the exception: it exits 1 with `The token was rejected. Nothing was written.` (Chinese: `令牌被拒绝。没有写入配置。`) and does not print the cancel line. Ctrl-C before the write prints the cancel line and exits with code 130. Ctrl-C at the npm question keeps the saved files.
@@ -172,20 +172,20 @@ deeprouter setup --apps grok --grok-model grok-4 --grok-key "$GROK_KEY"
 deeprouter test
 ```
 
-Each preset has its own token. In a terminal, `setup` with no key asks once and names the site, for example `Enter the WolfAI token (create one at wolfai.top): ` (Chinese: `请输入 WolfAI 的令牌（在 wolfai.top 创建）：`). A key saved for another provider is not reused. `DEEPROUTER_API_KEY` is the DeepRouter token only. LinkMesh is a separate gateway: connectivity checks call `/v1/models` and the chat routes, not new-api `/api/status`.
+Each preset has its own token. In a terminal, `setup` with no key asks once and names the site, for example `Enter the WolfAI token (create one at wolfai.top): ` (Chinese: `请输入 WolfAI 的令牌（在 wolfai.top 创建）：`). A key saved for another provider is not reused. `DEEPROUTER_API_KEY` is the DeepRouter token only. LinkMesh is a separate gateway: setup uses `/v1/models` to check tokens, not new-api `/api/status`.
 
 LinkMesh (`https://www.linkmesh.org`) runs sub2api. Without a key, `POST /v1/chat/completions`, `POST /v1/responses`, and `POST /v1/messages` answer 401 `API_KEY_REQUIRED`, and `POST /v1beta/models/{model}:generateContent` answers 401 in Gemini's error shape. `POST /v1/models/{model}:generateContent` is 404, so Gemini is pointed at the origin and the CLI calls `/v1beta`. Codex uses `wire_api = "responses"` and `base_url` `https://www.linkmesh.org/v1`. Claude Code and Claude Desktop use `https://www.linkmesh.org` with no `/v1`. Grok Build uses the chat-completions route. All five programs are written. A program whose route is missing is skipped, with a message such as `LinkMesh does not expose POST /v1/messages, so Claude Code is skipped.`
 
 `setup` without `--apps` writes the provider's default program: Codex / ChatGPT for the gateways, OpenAI, and xAI; Claude Code and Claude Desktop for Anthropic; Antigravity CLI for Google Gemini. Enter on the wizard's program list is always Codex / ChatGPT, because that question comes before the platform. `--apps` writes only the listed programs, and `--claude-only` writes Claude Code and Claude Desktop. `--claude-only` and `--codex-only` cannot be combined with `--apps`. `setup` does not edit the shell startup file, except for Antigravity CLI. A model flag that is left out writes no model, the same as `default`. Codex / ChatGPT keeps an existing root `model` line in that case. An explicit model id replaces it. The closing hint mentions the shell startup file only when this run wrote one. If an npm global command is installed but its directory is not on `PATH`, the hint shows how to add that directory and the full path.
 
-Before it writes anything, `setup` checks the token on a DeepRouter-style gateway: `Checking the token at <gateway> ...` (Chinese: `正在确认 <网关> 的令牌……`), then it fetches the model list. Official presets (`openai`, `anthropic`, `gemini`, `xai`) send one request to the vendor models endpoint and do not offer a model list. OpenAI and xAI use `Authorization: Bearer`. Gemini uses `x-goog-api-key`. Anthropic uses `x-api-key` and `anthropic-version`, not `Authorization`. A 200 means the token was accepted. A refused token prints that it was rejected, writes nothing, and exits 1. That includes HTTP 401, HTTP 403, and a provider response that says the key is invalid, such as Gemini HTTP 400 `API_KEY_INVALID` or xAI HTTP 400 incorrect API key. The token is not printed. `--skip-verify` does not override a refused token. If the official API cannot be reached (no response, or a timeout), setup says that these APIs need a network that can reach them (from mainland China, usually a network outside China). A response with some other HTTP status is not a network problem, and that hint is not shown. In a terminal it asks whether to continue. Without a terminal it exits 1 unless `--skip-verify` is set. A model flag is stored as given. When Codex already has a root `model` line and the flag is omitted, setup says that model is kept. When the gateway cannot be reached at all, `setup` says that the token was not confirmed, writes the configuration anyway, and suggests `deeprouter test` for when the gateway is reachable.
+To check a gateway token before writing, `setup` prints `Checking the token at <gateway> ...` (Chinese: `正在确认 <网关> 的令牌……`) and fetches the model list. Official presets (`openai`, `anthropic`, `gemini`, `xai`) send one request to the vendor models endpoint and do not offer a model list. OpenAI and xAI use `Authorization: Bearer`. Gemini uses `x-goog-api-key`. Anthropic uses `x-api-key` and `anthropic-version`, not `Authorization`. A 200 means the token was accepted. A refused token prints that it was rejected, writes nothing, and exits 1. That includes HTTP 401, HTTP 403, and a provider response that says the key is invalid, such as Gemini HTTP 400 `API_KEY_INVALID` or xAI HTTP 400 incorrect API key. The token is not printed. `--skip-verify` does not override a refused token. If the official API cannot be reached (no response, or a timeout), setup says that these APIs need a network that can reach them (from mainland China, usually a network outside China). A response with some other HTTP status is not a network problem, and that hint is not shown. In a terminal it asks whether to continue. Without a terminal it exits 1 unless `--skip-verify` is set. A model flag is stored as given. When Codex already has a root `model` line and the flag is omitted, setup says that model is kept. When the gateway cannot be reached at all, `setup` says that the token was not confirmed, writes the configuration anyway, and suggests `deeprouter test` for when the gateway is reachable.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `setup` | Write the selected programs for one profile |
-| `test` | Check the programs saved on the active profile: `GET /v1/models`, then one single-token request per program. Codex / ChatGPT uses `POST /v1/responses`, Claude Code and Claude Desktop `POST /v1/messages`, Grok Build `POST /v1/chat/completions`, and Antigravity CLI `POST /v1beta/models/{model}:generateContent` with the `x-goog-api-key` header. A program with no model set is tested with a chat model of its family that answers, marked `(test only, not saved)`. Image, video, audio, embedding, speech, and moderation ids are not used for that; the unfiltered list is the fallback when the chat filter leaves nothing. Prints HTTP status, time to first byte, and total time |
+| `test` | Run connectivity diagnostics separately. The command fetches `GET /v1/models` for Codex or when it needs to select a test model. OpenCode and Pi use their configured protocols. There is no WorkBuddy-specific check. Codex / ChatGPT uses `POST /v1/responses`, Claude Code and Claude Desktop `POST /v1/messages`, Grok Build `POST /v1/chat/completions`, and Antigravity CLI `POST /v1beta/models/{model}:generateContent` with the `x-goog-api-key` header. A program with no model set is tested with a chat model of its family that answers, marked `(test only, not saved)`. Image, video, audio, embedding, speech, and moderation ids are not used for that; the unfiltered list is the fallback when the chat filter leaves nothing. Prints HTTP status, time to first byte, and total time |
 | `models` | List model ids on the gateway |
 | `switch` | Switch profile, or change one program's model |
 | `profile list\|add\|use\|remove` | Named profiles. One profile stores one API key |
@@ -222,6 +222,7 @@ deeprouter setup \
 | `--apps LIST` | `codex`, `claude-code`, `claude-desktop`, `antigravity` (alias `agy`), `opencode`, `pi`, `grok`, `workbuddy`, separated by commas or spaces. The old id `gemini` (Gemini CLI) was removed and is refused with a message that points to `antigravity` |
 | `--api-key` / `--api-key-stdin` / `DEEPROUTER_API_KEY` | Shared key. Used for any program that has no key of its own |
 | `--claude-code-key`, `--claude-desktop-key`, `--codex-key`, `--grok-key`, `--antigravity-key` | Written only to that program. Omitted flags use the shared key |
+| `--workbuddy-model ID` | Required for `setup --apps workbuddy`. Specify a model ID, not `default`. Unlike the wizard, `setup` does not check the token when configuring only WorkBuddy |
 | `--claude-model`, `--claude-desktop-model`, `--codex-model`, `--grok-model`, `--antigravity-model` | Model id for that program. Only the format is checked. When the flag is omitted, or is `default`, no model is written, except `--grok-model`: omitting it on a gateway writes the newest listed Grok Build model, and `default` is rejected. Codex / ChatGPT leaves an existing root `model` line unchanged; pass a model id to replace it. The other programs except Grok Build remove a model line written earlier so the program uses its own default: Claude Code loses `ANTHROPIC_MODEL`. Antigravity CLI behaves differently: no model entry is written and the `customModelsConfig` entries already in its settings stay, so `agy` keeps its own model list. Claude Desktop loses a single-entry `inferenceModels` and gets `modelDiscoveryEnabled`; a list of more than one model is left alone. `--claude-model` also applies to Claude Desktop when `--claude-desktop-model` is not given |
 | `--no-shell` | Kept for older scripts. `setup` edits the shell startup file only for Antigravity CLI, and `--no-shell` does not skip that, because `agy` reads `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` from the environment |
 | `--claude-only` | Write Claude Code and Claude Desktop, and skip Codex / ChatGPT. Cannot be combined with `--apps` |
@@ -247,7 +248,15 @@ Switching profiles rewrites the files configured last time. Running again replac
 
 The model ids below are examples. Use an id your gateway actually lists. A model line is written only when you pick a model in the wizard or pass a `--*-model` flag; by default it is left out. `--base-url` may include `/v1` or not: Claude receives the URL without a trailing `/v1` (the client requests `/v1/messages` itself), and Codex / ChatGPT and Grok Build receive the URL with `/v1`.
 
-### Claude Code
+### Claude Code access from mainland China
+
+Select `2` (Claude Code) and choose a gateway you can reach from your network that supports `POST /v1/messages`. Enter the gateway token. If you use DeepRouter, see the [Claude Code setup guide](https://deeprouter.top/claude-code). Run `deeprouter test` after saving to check connectivity.
+
+#### `ANTHROPIC_BASE_URL` configuration
+
+The wizard strips a trailing `/v1` from the gateway URL. For example, if you enter `https://deeprouter.top/v1`, it saves `https://deeprouter.top` because Claude Code appends `/v1/messages` itself.
+
+#### `settings.json` configuration
 
 `~/.claude/settings.json` (on Windows, `%USERPROFILE%\.claude\settings.json`). Other keys are kept. File mode `0600`. Environment variables here take priority over the shell.
 
@@ -265,7 +274,7 @@ The Code tab inside Claude Desktop does not use this file for the gateway.
 
 ### OpenCode and Pi Coding CLI
 
-Select OpenCode or Pi in the wizard, choose DeepRouter, WolfAI, LinkMesh, or a custom address, then choose a protocol and model for each client. On gateways the wizard filters catalog suggestions for text models and the selected protocol. You can type an unlisted model ID even when no catalog is available. Official OpenAI and xAI offer the two OpenAI protocols, while official Anthropic and Gemini offer their respective native protocols.
+Select OpenCode or Pi in the wizard, choose a gateway, a compatible official preset, or a custom address, then choose a protocol and model for each client. On gateways the wizard filters catalog suggestions for text models and the selected protocol. You can type an unlisted model ID even when no catalog is available. Official OpenAI and xAI offer the two OpenAI protocols, while official Anthropic and Gemini offer their respective native protocols.
 
 Use `--apps opencode,pi` with `--opencode-model ID` and `--pi-model ID` for first-time non-interactive setup. Select protocols with `--opencode-protocol NAME` and `--pi-protocol NAME`. Both default to `openai-completions` on gateways and keep saved choices on repeat setup for the same provider. `switch` and `profile add` accept the model and protocol flags. For a custom address use `--provider custom --base-url URL`. Per-client keys `--opencode-key` and `--pi-key` default to the setup key. Use raw model IDs such as `vendor/model` without the configured provider prefix. For Gemini, an optional leading `models/` is stripped because the adapter adds the path.
 
@@ -318,9 +327,17 @@ Both files are mode `0600`. Managed configuration overrides this directory: a ma
 
 Setting `inferenceProvider` puts the app in third-party mode. Unless Claude.ai was already chosen at login, the app opens in that mode. This tool does not set `disableDeploymentModeChooser`, so a Claude.ai login stays available. If Claude.ai was selected before, open Developer Mode and use Developer → Configure Third-Party Inference, or skip the Anthropic login, then quit and reopen the app.
 
-### Codex / ChatGPT
+### Codex API relay
+
+Press Enter at the program list to configure only Codex / ChatGPT. Choose a gateway that supports `POST /v1/responses` and enter its token. For DeepRouter, see the [Codex setup guide](https://deeprouter.top/codex).
+
+#### ChatGPT desktop access
 
 Codex CLI and the ChatGPT desktop app share `~/.codex/config.toml`. `CODEX_HOME` changes that directory. The Windows default is `%USERPROFILE%\.codex\config.toml`. In the app: Settings → Configuration → Open config.toml. The picker has one Codex / ChatGPT entry, and writing it once covers both. IDE extensions read this file too.
+
+#### `config.toml` configuration
+
+The wizard includes `/v1` in `base_url` and sets `wire_api` to `responses`. Here is an example for DeepRouter:
 
 ```toml
 model = "gpt-6.1-sol"
@@ -372,11 +389,13 @@ A project `.grok/config.toml` only contributes MCP, plugins, and permission rule
 
 `GROK_MODELS_BASE_URL` with `XAI_API_KEY` can also discover models through the environment. A GUI or non-shell launch does not see the shell environment, so that is not how this tool writes the config. Start a new Grok Build session after a change so it reads `config.toml` again.
 
-### WorkBuddy
+### WorkBuddy setup
 
 The setup wizard writes a custom model to `~/.workbuddy/models.json` (Windows: `%USERPROFILE%\.workbuddy\models.json`). If `~/.codebuddy/models.json` already exists, it updates that catalog too. Existing models and unknown fields are preserved. The model URL is normalized to the complete `POST /v1/chat/completions` endpoint: enter the gateway origin, a `/v1` base, or the full endpoint; trailing slashes are handled. After saving, restart WorkBuddy and select the new model manually in the Custom group. Saving the model does not switch the current selection.
 
-### Antigravity CLI (agy)
+### Gemini CLI config: migrating to Antigravity CLI (agy)
+
+To use the [Gemini API](https://deeprouter.top/gemini), select `4` (Antigravity CLI) in the program list. The wizard configures `agy`, not the legacy Gemini CLI.
 
 Antigravity CLI (`agy`) is the official successor of Gemini CLI. The old `gemini` / `gemini-cli` program id, `--gemini-model`, and `--gemini-key` were removed. They now stop with a message that points to `antigravity` (alias `agy`), `--antigravity-model`, and `--antigravity-key`. The `gemini` provider preset (`--provider gemini`, Google's official API) and Gemini model names are unchanged.
 
@@ -511,6 +530,19 @@ The address from 1 or 2 follows the same HTTPS rules as the menu. The token goes
 
 ## FAQ
 
+### How do I fix Claude Code 401 or 429 errors?
+
+- **401** usually means the token is incorrect or the new settings haven't taken effect. Run `deeprouter` again, select Claude Code, and re-enter the token, or check that the gateway URL and token in `~/.claude/settings.json` match.
+- **429** usually means the upstream provider is rate-limiting requests. Retry later, switch to another available model, or change groups with your relay if it offers that option.
+
+### Can I use Claude Code without a subscription?
+
+Yes. Choose a pay-as-you-go API relay that supports the Anthropic Messages API. Add credit, create a token, then run `deeprouter`, select Claude Code and the matching relay, and enter the token.
+
+### How do I choose an API relay?
+
+Check that the relay supports the models and endpoints you need, then compare pricing transparency, reliability, and ease of setup. The [DeepRouter website](https://deeprouter.top/) is a starting point for checking model coverage and setup options.
+
 ### Where does the API key go?
 
 The key goes only into the files of the programs you configure, and into the profile:
@@ -541,11 +573,13 @@ When a key already exists for the same platform, the wizard's prompt names that 
 
 ### Can I use another gateway?
 
-Yes. Any base URL that serves `GET /v1/models` and the routes of the programs you configure works: `POST /v1/responses` for Codex / ChatGPT, `POST /v1/messages` for Claude Code and Claude Desktop, `POST /v1/chat/completions` for Grok Build, and `POST /v1beta/models/{model}:generateContent` for Antigravity CLI. In the wizard, choose `4` and type the URL; the token prompt then names that URL.
+Yes. Any base URL that serves `GET /v1/models` and the routes of the programs you configure works: `POST /v1/responses` for Codex / ChatGPT, `POST /v1/messages` for Claude Code and Claude Desktop, `POST /v1/chat/completions` for Grok Build and WorkBuddy, and `POST /v1beta/models/{model}:generateContent` for Antigravity CLI. OpenCode and Pi use the selected protocol. Choose the last item in the platform menu (`Custom base URL`) and type the URL; the token prompt then names that URL.
 
 ```sh
 deeprouter setup --base-url https://gateway.example.com --api-key "$GATEWAY_KEY"
 ```
+
+If system DNS resolution fails, the CLI retries with DNS over HTTPS (DoH) and connects directly to the resolved IP, still verifying the TLS certificate against the original hostname. Setting `HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY` (including lowercase variants) disables this fallback so it cannot bypass the proxy.
 
 `test` reports the HTTP status and a short hint, followed by the gateway's own message: `401` bad key, `403` quota or permission, `404` model or path, `429` rate limit, `503` no channel available for that model.
 
