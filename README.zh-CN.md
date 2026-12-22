@@ -631,6 +631,10 @@ CI 在 Linux、macOS 和 Windows 上跑测试，在 Linux 和 macOS 上跑 `inst
 
 推送 `v*` 标签会跑 `.github/workflows/release.yml`。工作流用 `CGO_ENABLED=0` 为 darwin/amd64、darwin/arm64、linux/amd64、linux/arm64、windows/amd64、windows/arm64 构建静态二进制。Windows 产物是 `.exe`，和其他平台一样是普通文件，不是 zip。SHA256 写到 `checksums.txt`，并发布 GitHub Release。二进制里的版本是去掉前导 `v` 的标签（`v0.1.0` 变成 `0.1.0`），通过 `-X main.version` 注入。
 
+## 友链
+
+感谢 [LINUX DO](https://linux.do) 社区支持。
+
 ## 许可证
 
 MIT。见 [LICENSE](LICENSE)。

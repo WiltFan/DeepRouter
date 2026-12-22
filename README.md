@@ -608,6 +608,10 @@ CI runs tests on Linux, macOS, and Windows, runs `install.sh` on Linux and macOS
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`. The workflow builds static binaries with `CGO_ENABLED=0` for darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, windows/amd64, and windows/arm64. The Windows artifacts are `.exe` files, plain files like the other platforms, not zips. SHA256 sums go in `checksums.txt`, and a GitHub Release is published. The version inside the binary is the tag with the leading `v` removed (`v0.1.0` becomes `0.1.0`), injected with `-X main.version`.
 
+## Acknowledgements
+
+Thanks to the [LINUX DO](https://linux.do) community for its support.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
