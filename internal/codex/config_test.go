@@ -5,6 +5,39 @@ import (
 	"testing"
 )
 
+func TestApplyPreferMXC(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		windows bool
+		input   string
+		want    string
+	}{
+		{"no section", true, "", "[features]\nprefer_mxc = true\n"},
+		{"existing section", true, "[features] # keep\r\nother = true\r\n[sandbox]\r\n", "[features] # keep\r\nprefer_mxc = true\r\nother = true\r\n[sandbox]\r\n"},
+		{"false", true, "[features]\n  prefer_mxc = false # keep\n", "[features]\n  prefer_mxc = true # keep\n"},
+		{"true", true, "[features]\nprefer_mxc=true # not false\n", "[features]\nprefer_mxc=true # not false\n"},
+		{"duplicate key", true, "[features]\nprefer_mxc = false\nprefer_mxc = true\n", "[features]\nprefer_mxc = true\n"},
+		{"non-Windows", false, "", ""},
+		{"non-Windows false", false, "[features]\nprefer_mxc = false\n", "[features]\nprefer_mxc = false\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upd := Update{BaseURL: "https://example.com/v1", BearerToken: "test", PreferMXC: tc.windows}
+			got, err := Apply(tc.input, upd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, tc.want) || strings.Count(got, "[features]") != strings.Count(tc.want, "[features]") ||
+				strings.Count(got, "prefer_mxc") != strings.Count(tc.want, "prefer_mxc") {
+				t.Fatalf("want %q without duplicates, got %q", tc.want, got)
+			}
+			again, err := Apply(got, upd)
+			if err != nil || again != got {
+				t.Fatalf("second apply: %q, err: %v", again, err)
+			}
+		})
+	}
+}
+
 func TestApplyPreservesUnrelatedConfig(t *testing.T) {
 	in := `# keep
 model = "gpt-old" # daily driver

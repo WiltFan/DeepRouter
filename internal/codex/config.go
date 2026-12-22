@@ -26,6 +26,7 @@ const (
 type Update struct {
 	Model         string // empty leaves the root model key unchanged
 	ClearModel    bool   // remove the root model key so Codex uses its default
+	PreferMXC     bool   // enable features.prefer_mxc; false leaves it unchanged
 	ProviderLabel string
 	BaseURL       string // OpenAI-style base, including /v1
 	WireAPI       string
@@ -69,6 +70,7 @@ func Apply(content string, upd Update) (string, error) {
 
 	seenRoot := map[string]bool{}
 	seenProvider := map[string]bool{}
+	featuresStart, seenMXC := -1, false
 	providerStart, providerEnd := -1, -1
 	for i, ln := range lines {
 		if ln.kind == kindHeader && ln.section == providerHeader {
@@ -86,6 +88,18 @@ func Apply(content string, upd Update) (string, error) {
 
 	for i := range lines {
 		ln := &lines[i]
+		if upd.PreferMXC && ln.section == "features" {
+			if ln.kind == kindHeader {
+				featuresStart = i
+			} else if ln.kind == kindAssign && ln.key == "prefer_mxc" {
+				ln.skip = seenMXC
+				seenMXC = true
+				code := strings.TrimRight(stripComment(ln.raw), " \t")
+				_, value, _ := strings.Cut(code, "=")
+				prefix := strings.TrimSuffix(code, strings.TrimSpace(value))
+				ln.raw = prefix + "true" + ln.raw[len(code):]
+			}
+		}
 		// A previous preset (or the custom wizard section) is replaced by
 		// the one being written. Unrelated tables stay.
 		if foreignProviderSection(ln.section, id) {
@@ -162,6 +176,9 @@ func Apply(content string, upd Update) (string, error) {
 			continue
 		}
 		out = append(out, ln.raw)
+		if i == featuresStart && !seenMXC {
+			out = append(out, "prefer_mxc = true")
+		}
 		if !insertedRoot && i == anchor {
 			out = append(out, rootInserts...)
 			insertedRoot = true
@@ -180,6 +197,13 @@ func Apply(content string, upd Update) (string, error) {
 		out = append(out, missing...)
 	} else if len(missing) > 0 {
 		out = insertAfterSection(out, providerHeader, missing)
+	}
+
+	if upd.PreferMXC && featuresStart < 0 {
+		if strings.TrimSpace(out[len(out)-1]) != "" {
+			out = append(out, "")
+		}
+		out = append(out, "[features]", "prefer_mxc = true")
 	}
 
 	text := strings.Join(out, nl)

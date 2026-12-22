@@ -191,6 +191,7 @@ func Apply(req Request) (Report, error) {
 		next, err := codex.Apply(string(cur), codex.Update{
 			Model:         model,
 			ClearModel:    req.ClearCodexModel,
+			PreferMXC:     runtime.GOOS == "windows",
 			ProviderLabel: label,
 			ProviderID:    providerID,
 			BaseURL:       ep.OpenAIBase,

@@ -87,6 +87,9 @@ func TestApplyIdempotentAndRestore(t *testing.T) {
 	if strings.Count(string(codexText), "[model_providers.deeprouter]") != 1 {
 		t.Fatalf("provider duplicated:\n%s", codexText)
 	}
+	if strings.Contains(string(codexText), "prefer_mxc = true") != (runtime.GOOS == "windows") {
+		t.Fatalf("unexpected prefer_mxc on %s:\n%s", runtime.GOOS, codexText)
+	}
 	if !strings.Contains(string(codexText), "mode = \"read-only\"") {
 		t.Fatalf("sandbox lost:\n%s", codexText)
 	}
