@@ -22,14 +22,21 @@ const (
 	removedCodexKey = "disable_response_storage"
 )
 
+type WindowsSandbox int
+
+const (
+	PreferMXC WindowsSandbox = iota + 1
+	Unelevated
+)
+
 // Update is the provider entry written into config.toml.
 type Update struct {
-	Model         string // empty leaves the root model key unchanged
-	ClearModel    bool   // remove the root model key so Codex uses its default
-	PreferMXC     bool   // enable features.prefer_mxc; false leaves it unchanged
-	ProviderLabel string
-	BaseURL       string // OpenAI-style base, including /v1
-	WireAPI       string
+	Model          string // empty leaves the root model key unchanged
+	ClearModel     bool   // remove the root model key so Codex uses its default
+	WindowsSandbox WindowsSandbox
+	ProviderLabel  string
+	BaseURL        string // OpenAI-style base, including /v1
+	WireAPI        string
 	// BearerToken is written as experimental_bearer_token so Codex can
 	// authenticate without DEEPROUTER_API_KEY in the process environment.
 	BearerToken string
@@ -70,7 +77,17 @@ func Apply(content string, upd Update) (string, error) {
 
 	seenRoot := map[string]bool{}
 	seenProvider := map[string]bool{}
-	featuresStart, seenMXC := -1, false
+	section, key, value := "", "", ""
+	switch upd.WindowsSandbox {
+	case PreferMXC:
+		section, key, value = "features", "prefer_mxc", "true"
+	case Unelevated:
+		section, key, value = "windows", "sandbox", `"unelevated"`
+	}
+	if section != "" {
+		lines = mergeSections(lines, section)
+	}
+	sectionStart, seenKey := -1, false
 	providerStart, providerEnd := -1, -1
 	for i, ln := range lines {
 		if ln.kind == kindHeader && ln.section == providerHeader {
@@ -88,17 +105,24 @@ func Apply(content string, upd Update) (string, error) {
 
 	for i := range lines {
 		ln := &lines[i]
-		if upd.PreferMXC && ln.section == "features" {
+		if section != "" && ln.section == section {
 			if ln.kind == kindHeader {
-				featuresStart = i
-			} else if ln.kind == kindAssign && ln.key == "prefer_mxc" {
-				ln.skip = seenMXC
-				seenMXC = true
+				sectionStart = i
+			} else if ln.kind == kindAssign && ln.key == key {
+				if seenKey {
+					ln.removeKeepingComment()
+					continue
+				}
+				seenKey = true
 				code := strings.TrimRight(stripComment(ln.raw), " \t")
-				_, value, _ := strings.Cut(code, "=")
-				prefix := strings.TrimSuffix(code, strings.TrimSpace(value))
-				ln.raw = prefix + "true" + ln.raw[len(code):]
+				_, old, _ := strings.Cut(code, "=")
+				prefix := strings.TrimSuffix(code, strings.TrimSpace(old))
+				ln.raw = prefix + value + ln.raw[len(code):]
 			}
+		} else if ln.kind == kindAssign &&
+			((upd.WindowsSandbox == PreferMXC && ln.section == "windows" && ln.key == "sandbox" && scalar(ln.raw) == "unelevated") ||
+				(upd.WindowsSandbox == Unelevated && ln.section == "features" && ln.key == "prefer_mxc" && scalar(ln.raw) == "true")) {
+			ln.removeKeepingComment()
 		}
 		// A previous preset (or the custom wizard section) is replaced by
 		// the one being written. Unrelated tables stay.
@@ -176,8 +200,8 @@ func Apply(content string, upd Update) (string, error) {
 			continue
 		}
 		out = append(out, ln.raw)
-		if i == featuresStart && !seenMXC {
-			out = append(out, "prefer_mxc = true")
+		if i == sectionStart && !seenKey {
+			out = append(out, key+" = "+value)
 		}
 		if !insertedRoot && i == anchor {
 			out = append(out, rootInserts...)
@@ -199,11 +223,11 @@ func Apply(content string, upd Update) (string, error) {
 		out = insertAfterSection(out, providerHeader, missing)
 	}
 
-	if upd.PreferMXC && featuresStart < 0 {
+	if section != "" && sectionStart < 0 {
 		if strings.TrimSpace(out[len(out)-1]) != "" {
 			out = append(out, "")
 		}
-		out = append(out, "[features]", "prefer_mxc = true")
+		out = append(out, "["+section+"]", key+" = "+value)
 	}
 
 	text := strings.Join(out, nl)
@@ -211,6 +235,33 @@ func Apply(content string, upd Update) (string, error) {
 		text += nl
 	}
 	return text, nil
+}
+
+func (ln *line) removeKeepingComment() {
+	comment := ln.raw[len(stripComment(ln.raw)):]
+	ln.skip = comment == ""
+	ln.raw = ln.indent + comment
+}
+
+func mergeSections(lines []line, section string) []line {
+	first := -1
+	var merged, rest []line
+	for _, ln := range lines {
+		if ln.section != section {
+			rest = append(rest, ln)
+			continue
+		}
+		if first < 0 {
+			first = len(rest)
+		} else if ln.kind == kindHeader {
+			ln.removeKeepingComment()
+		}
+		merged = append(merged, ln)
+	}
+	if first < 0 {
+		return lines
+	}
+	return append(append(rest[:first:first], merged...), rest[first:]...)
 }
 
 func missingProviderKeys(upd Update, seen map[string]bool) []string {

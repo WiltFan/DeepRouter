@@ -55,7 +55,8 @@ func TestApplyIdempotentAndRestore(t *testing.T) {
 		SetCodexModel:  true,
 		Backups:        backups,
 	}
-	if _, err := Apply(req); err != nil {
+	report, err := Apply(req)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Apply(req); err != nil {
@@ -87,8 +88,9 @@ func TestApplyIdempotentAndRestore(t *testing.T) {
 	if strings.Count(string(codexText), "[model_providers.deeprouter]") != 1 {
 		t.Fatalf("provider duplicated:\n%s", codexText)
 	}
-	if strings.Contains(string(codexText), "prefer_mxc = true") != (runtime.GOOS == "windows") {
-		t.Fatalf("unexpected prefer_mxc on %s:\n%s", runtime.GOOS, codexText)
+	if strings.Contains(string(codexText), "prefer_mxc = true") != (runtime.GOOS == "windows" && !report.CodexUnelevated) ||
+		strings.Contains(string(codexText), `[windows]`) != report.CodexUnelevated || (runtime.GOOS != "windows" && report.CodexUnelevated) {
+		t.Fatalf("unexpected sandbox on %s:\n%s", runtime.GOOS, codexText)
 	}
 	if !strings.Contains(string(codexText), "mode = \"read-only\"") {
 		t.Fatalf("sandbox lost:\n%s", codexText)

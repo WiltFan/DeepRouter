@@ -21,7 +21,10 @@ func TestApplyPreferMXC(t *testing.T) {
 		{"non-Windows false", false, "[features]\nprefer_mxc = false\n", "[features]\nprefer_mxc = false\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			upd := Update{BaseURL: "https://example.com/v1", BearerToken: "test", PreferMXC: tc.windows}
+			upd := Update{BaseURL: "https://example.com/v1", BearerToken: "test"}
+			if tc.windows {
+				upd.WindowsSandbox = PreferMXC
+			}
 			got, err := Apply(tc.input, upd)
 			if err != nil {
 				t.Fatal(err)
@@ -35,6 +38,57 @@ func TestApplyPreferMXC(t *testing.T) {
 				t.Fatalf("second apply: %q, err: %v", again, err)
 			}
 		})
+	}
+}
+
+func TestUnelevatedSandbox(t *testing.T) {
+	upd := Update{BaseURL: "https://example.com/v1", BearerToken: "test", WindowsSandbox: Unelevated}
+	for _, input := range []string{"", "[windows]\nother = true\n", "[windows]\nsandbox = 'elevated' # keep\n"} {
+		got, err := Apply(input, upd)
+		if err != nil || !strings.Contains(got, "[windows]\nsandbox = \"unelevated\"") || strings.Contains(got, "[features]") {
+			t.Fatalf("fallback: %q, err: %v", got, err)
+		}
+		again, err := Apply(got, upd)
+		if err != nil || again != got {
+			t.Fatalf("second apply: %q, err: %v", again, err)
+		}
+	}
+}
+
+func TestWindowsSandboxTransition(t *testing.T) {
+	input := "[features]\r\nprefer_mxc = true # old\r\n[windows] # first\r\n  sandbox='elevated' # keep\r\n[other]\r\nsandbox = 'custom'\r\n[windows] # second\r\nsandbox = 'duplicate' # note\r\nextra = true\r\n"
+	upd := Update{BaseURL: "https://example.com/v1", BearerToken: "test"}
+	for _, mode := range []WindowsSandbox{0, Unelevated, PreferMXC, Unelevated} {
+		upd.WindowsSandbox = mode
+		got, err := Apply(input, upd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode == 0 && !strings.Contains(got, input) {
+			t.Fatalf("non-Windows changed sandbox: %q", got)
+		}
+		if mode != 0 {
+			if strings.Count(got, "[windows]") != 1 || strings.Count(got, "[features]") != 1 ||
+				strings.Contains(got, "prefer_mxc") != (mode == PreferMXC) || strings.Contains(got, "unelevated") != (mode == Unelevated) ||
+				strings.Contains(got, "duplicate") || strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
+				t.Fatalf("unexpected sandbox: %q", got)
+			}
+			for _, want := range []string{"# old", "# first", "# keep", "# second", "# note", "extra = true", "[other]\r\nsandbox = 'custom'"} {
+				if !strings.Contains(got, want) {
+					t.Fatalf("lost %q: %q", want, got)
+				}
+			}
+			for _, ln := range parse(got, "\r\n") {
+				if ln.key == "extra" && ln.section != "windows" {
+					t.Fatalf("extra moved to %q", ln.section)
+				}
+			}
+		}
+		again, err := Apply(got, upd)
+		if err != nil || again != got {
+			t.Fatalf("second apply: %q, err: %v", again, err)
+		}
+		input = got
 	}
 }
 

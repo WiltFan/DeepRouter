@@ -1185,6 +1185,11 @@ func printSetup(e env, prof store.Profile, report apply.Report, claude, codex, s
 	fmt.Fprintln(e.stdout, head("Gateway", "网关")+report.AnthropicBase)
 	if codex {
 		fmt.Fprintln(e.stdout, head("Codex URL", "Codex 地址")+report.OpenAIBase)
+		if report.CodexUnelevated {
+			fmt.Fprintln(e.stdout, ui(
+				"Please update Windows to Windows 11 24H2 (26100.9278), 25H2 (26200.9278) or newer and rerun setup. MXC support could not be confirmed; Codex is using the unelevated sandbox with weaker isolation.",
+				"请更新 Windows 至 Windows 11 24H2（26100.9278）、25H2（26200.9278）或更高版本后重新配置。未能确认 MXC 支持，Codex 已使用 unelevated 沙箱兜底，隔离弱一档。"))
+		}
 	}
 	fmt.Fprintln(e.stdout)
 	row := func(en, zh, path string, model *string) {

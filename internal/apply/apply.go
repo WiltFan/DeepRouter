@@ -104,10 +104,11 @@ type Request struct {
 
 // Report is what Apply changed.
 type Report struct {
-	AnthropicBase string
-	OpenAIBase    string
-	Changed       []string
-	Unchanged     []string
+	CodexUnelevated bool
+	AnthropicBase   string
+	OpenAIBase      string
+	Changed         []string
+	Unchanged       []string
 	// DesktopProfile is the Claude Desktop configuration that holds the gateway.
 	DesktopProfile string
 	// GrokPath is the Grok Build config that holds the gateway.
@@ -188,15 +189,17 @@ func Apply(req Request) (Report, error) {
 		if req.SetCodexModel {
 			model = req.CodexModel
 		}
+		sandbox := windowsSandbox()
+		report.CodexUnelevated = sandbox == codex.Unelevated
 		next, err := codex.Apply(string(cur), codex.Update{
-			Model:         model,
-			ClearModel:    req.ClearCodexModel,
-			PreferMXC:     runtime.GOOS == "windows",
-			ProviderLabel: label,
-			ProviderID:    providerID,
-			BaseURL:       ep.OpenAIBase,
-			WireAPI:       req.WireAPI,
-			BearerToken:   req.codexKey(),
+			Model:          model,
+			ClearModel:     req.ClearCodexModel,
+			WindowsSandbox: sandbox,
+			ProviderLabel:  label,
+			ProviderID:     providerID,
+			BaseURL:        ep.OpenAIBase,
+			WireAPI:        req.WireAPI,
+			BearerToken:    req.codexKey(),
 		})
 		if err != nil {
 			return Report{}, err
